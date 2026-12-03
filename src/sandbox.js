@@ -8,10 +8,13 @@
 /* ------------------------------------------------------------------ */
 function RUNTIME() {
   'use strict';
-  const post = (m) => self.postMessage(m);
+  // Keep a private handle on postMessage, then take it away from player code, so a piece can only talk to the
+  // host through the API below (it cannot forge snapshots, statuses or flood the page).
+  const pm = self.postMessage.bind(self);
+  const post = (m) => pm(m);
   // Belt and braces: the page CSP already forbids all network. Remove the APIs anyway.
   const KILL = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'WebTransport', 'indexedDB',
-    'caches', 'BroadcastChannel', 'Worker', 'SharedWorker', 'RTCPeerConnection', 'Request', 'Response'];
+    'caches', 'BroadcastChannel', 'Worker', 'SharedWorker', 'RTCPeerConnection', 'Request', 'Response', 'postMessage', 'close'];
   for (const k of KILL) {
     for (let o = self; o; o = Object.getPrototypeOf(o)) { try { delete o[k]; } catch (e) { /* ignore */ } }
     try { Object.defineProperty(self, k, { value: undefined, configurable: false, writable: false }); } catch (e) { /* ignore */ }
@@ -223,13 +226,26 @@ function RUNTIME() {
     if (!canvas.transferControlToOffscreen) { toParent({ type: 'error', text: 'This browser is too old for the live canvas (needs OffscreenCanvas).' }); return; }
     const off = canvas.transferControlToOffscreen();
     worker = new Worker(blobUrl);
+    let logWin = 0, logN = 0;
+    const clip = (v) => String(v).slice(0, 300);
     worker.onmessage = (e) => {
-      const m = e.data;
+      // Only known messages, with clamped fields, ever reach the page.
+      const m = e.data || {};
       if (m.type === 'hb') lastHb = performance.now();
       else if (m.type === 'still') { running = false; toParent({ type: 'status', state: 'done' }); }
       else if (m.type === 'beep') beep(m);
-      else if (m.type === 'error') { running = false; toParent(m); }
-      else toParent(m);
+      else if (m.type === 'error') { running = false; toParent({ type: 'error', text: clip(m.text) }); }
+      else if (m.type === 'log') {
+        const now = performance.now();
+        if (now - logWin > 1000) { logWin = now; logN = 0; }
+        if (++logN <= 30) toParent({ type: 'log', text: clip(m.text) });
+      }
+      else if (m.type === 'size') toParent({ type: 'size', w: Math.max(8, Math.min(160, m.w | 0)), h: Math.max(4, Math.min(90, m.h | 0)) });
+      else if (m.type === 'snap') {
+        const w = Math.max(8, Math.min(160, m.w | 0)), h = Math.max(4, Math.min(90, m.h | 0));
+        const rows = Array.isArray(m.rows) && m.rows.length === h ? m.rows.map((r) => String(r).slice(0, w).padEnd(w).replace(/[^\x20-\x7e]/g, '#')) : null;
+        toParent({ type: 'snap', w, h, rows });
+      }
     };
     worker.onerror = (e) => { e.preventDefault(); running = false; toParent({ type: 'error', text: e.message || 'script error' }); };
     worker.postMessage({ type: 'init', canvas: off, vw: innerWidth, vh: innerHeight, dpr: Math.min(2, devicePixelRatio || 1) }, [off]);

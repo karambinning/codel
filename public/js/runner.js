@@ -3,8 +3,10 @@
 'use strict';
 
 const send = self.postMessage.bind(self);
-for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts',
-  'indexedDB', 'caches', 'BroadcastChannel', 'Worker', 'SharedWorker', 'WebTransport']) {
+// Remove them along the whole prototype chain too (WorkerGlobalScope.prototype.fetch would otherwise still work).
+for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches',
+  'BroadcastChannel', 'Worker', 'SharedWorker', 'WebTransport', 'RTCPeerConnection', 'Request', 'Response', 'postMessage']) {
+  for (let o = self; o; o = Object.getPrototypeOf(o)) { try { delete o[k]; } catch (e) { /* ignore */ } }
   try { Object.defineProperty(self, k, { value: undefined, configurable: false, writable: false }); } catch (e) { /* ignore */ }
 }
 

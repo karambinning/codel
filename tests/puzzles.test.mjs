@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { STANDARD, BUDGET, getPuzzle, ADVENT, standardFor } from '../public/js/puzzles.js';
+import { renderRef, score, countChars } from '../public/js/engine.js';
+
+// Same globals the in-browser runner gives player code (public/js/runner.js).
+const MATH = ['abs', 'min', 'max', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'atan2', 'hypot', 'sign', 'pow', 'random', 'PI'];
+function runLikePlayer(code, W, H) {
+  const grid = Array.from({ length: H }, () => Array(W).fill(' '));
+  const noop = () => {};
+  const names = ['W', 'H', 'put', 'get', 'text', 'fill', 'print', 'log', ...MATH, 'self', 'globalThis'];
+  const vals = [W, H, noop, noop, noop, noop, noop, noop, ...MATH.map((m) => Math[m]), undefined, undefined];
+  const draw = new Function(...names, `"use strict";\n${code}\n;return typeof draw === "function" ? draw : null;`)(...vals);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = draw(x, y); grid[y][x] = v == null ? ' ' : String(v)[0]; }
+  return grid.map((r) => r.join(''));
+}
+
+test('every reference solution runs in the player runtime, scores 100 and fits its budget', () => {
+  const ids = ADVENT.map((p) => `advent-2026-${String(p.n).padStart(2, '0')}`);
+  // walk enough days to hit every puzzle in every tier
+  for (let d = 0; d < 120; d++) for (let t = 1; t <= 3; t++) ids.push(`daily-${new Date(Date.UTC(2026, 11, 26 + d)).toISOString().slice(0, 10)}-${t}`);
+  const seen = new Set();
+  for (const id of ids) {
+    const p = getPuzzle(id);
+    const key = p.title + p.palette;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const out = runLikePlayer(p.src, p.w, p.h);
+    assert.equal(score(renderRef(p), out), 100, `${id} ${p.title}: reference does not reproduce the target`);
+    if (p.budget) assert.ok(countChars(p.src) <= p.budget, `${p.title}: ${countChars(p.src)} chars is over the ${p.budget} budget`);
+  }
+  for (const tier of ['medium', 'hard']) assert.equal(STANDARD[tier].length >= 12, true);
+});
+
+test('budgets stop pasting the answer: raw target text is bigger than the budget', () => {
+  for (const tier of ['medium', 'hard']) for (const s of STANDARD[tier]) {
+    const raw = s.h * (s.w + 3); // rows as quoted strings
+    assert.ok(raw > BUDGET[tier], `${s.title} (${s.w}x${s.h}) is small enough to hardcode under ${BUDGET[tier]}`);
+  }
+});

@@ -14,7 +14,7 @@
 # Live canvas: framed only by our own pages; its code runs with no network at all.
 /sandbox.html
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'sha256-5z/Lm0RwXLtuzp9dC7Q3G73pFju/iorbD2hx3pHjWHE=' 'unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; font-src 'none'; form-action 'none'; base-uri 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'sha256-1niCO9F1PNBjYXnA9MWwvxonZWMe+Gv4LiZkxyeLdek=' 'unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; font-src 'none'; form-action 'none'; base-uri 'none'
   ! Cross-Origin-Opener-Policy
 
 /js/*

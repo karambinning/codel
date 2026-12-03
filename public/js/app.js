@@ -4,6 +4,7 @@ import { startPlasma } from './bg.js';
 import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js';
 import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js';
 import { NEWS } from './news.js';
+import { FEATURED, featuredById } from './featured.js';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -149,6 +150,12 @@ const LETTERS = [
   ['██╗     ', '██║     ', '██║     ', '██║     ', '███████╗', '╚══════╝'],
 ];
 const LOGO_W = LETTERS.reduce((a, L) => a + L[0].length, 0);
+
+// Refuse to run inside someone else's frame (GitHub Pages cannot send frame-ancestors, so do it here).
+function framedByOthers() {
+  if (window.top === window.self) return false;
+  try { return window.top.location.origin !== location.origin; } catch (e) { return true; }
+}
 
 function boot() {
   return new Promise((resolve) => {
@@ -419,7 +426,7 @@ function heroEl({ festive, tagline, sub, primary, extra = [], stat, puzzleId }) 
 /* ================================================================== */
 const LEARN_OPEN = false;
 function learnView() {
-  setTheme(false, true); setNav('', 'learn');
+  setTheme(false, true); setNav('learn', 'learn');
   setStatus('learn · locked');
   const preview = LOCAL && new URLSearchParams(location.search).has('learn');
   const lock = `      .-""-.
@@ -529,7 +536,8 @@ function classicHome() {
 /* ================================================================== */
 function starter(p) {
   return `// ${p.kind === 'advent' ? `Door ${p.n} · ${p.title}` : `${p.title} (${p.tier})`}   ${p.w} x ${p.h}
-// return one character for every cell, ' ' = empty
+// return one character for every cell, ' ' = empty${p.budget ? `
+// budget: ${p.budget} chars (spaces and comments are free)` : ''}
 function draw(x, y) {
   return ' '
 }
@@ -625,8 +633,9 @@ function playView(id) {
   };
 
   // --- editor
-  const ed = codeEditor(pr.code, { onRun: () => run(), onChange: (v) => { pr.code = v; save(); charsEl.textContent = `${countChars(v)} chars`; } });
-  const charsEl = h('span', { class: 'muted small', text: `${countChars(pr.code)} chars` });
+  const charTxt = (v) => { const n = countChars(v); return p.budget ? `${n} / ${p.budget} chars` : `${n} chars`; };
+  const ed = codeEditor(pr.code, { onRun: () => run(), onChange: (v) => { pr.code = v; save(); charsEl.textContent = charTxt(v); charsEl.classList.toggle('over', !!p.budget && countChars(v) > p.budget); } });
+  const charsEl = h('span', { class: 'muted small chars', text: charTxt(pr.code) });
   const runBtn = btn('RUN', () => run(), { primary: true, title: 'Run (Ctrl/Cmd + Enter)' });
   const finBtn = btn('SUBMIT BEST', () => finish(true), { title: 'Lock in your best run now' });
   const resBtn = btn('RESULTS', () => showResult(), {});
@@ -669,6 +678,7 @@ function playView(id) {
     if (busy) return;
     const code = ed.ta.value;
     if (code.length > MAX_CODE) return toast(`code is over ${MAX_CODE} chars`);
+    if (p.budget && countChars(code) > p.budget) return toast(`over the ${p.budget} char budget: find the pattern (this run was not used)`);
     busy = true; runBtn.disabled = true; setMode('RUN');
     log(`$ node draw.js`, 'you');
     const r = await runCode(code, p.w, p.h);
@@ -783,10 +793,10 @@ function liveCanvas({ onLog, onError, onStatus, onSize } = {}) {
     if (e.source !== frame.contentWindow) return;
     const m = e.data || {};
     if (m.type === 'ready') { ready = true; if (queued) { send(queued); queued = null; } }
-    else if (m.type === 'log') onLog && onLog(String(m.text));
-    else if (m.type === 'error') onError && onError(String(m.text));
-    else if (m.type === 'status') onStatus && onStatus(String(m.state));
-    else if (m.type === 'size') onSize && onSize(m.w, m.h);
+    else if (m.type === 'log') onLog && onLog(String(m.text).slice(0, 300));
+    else if (m.type === 'error') onError && onError(String(m.text).slice(0, 300));
+    else if (m.type === 'status') onStatus && onStatus(String(m.state).slice(0, 20));
+    else if (m.type === 'size') onSize && onSize(Math.max(8, Math.min(160, m.w | 0)), Math.max(4, Math.min(90, m.h | 0)));
     else if (m.type === 'snap' && snapWait) { snapWait(m); snapWait = null; }
   };
   addEventListener('message', onMsg);
@@ -971,7 +981,8 @@ function artCard(a) {
     const r = await api(`gallery/${a.id}/like`, { player: store.player });
     if (r && !r.error) { store.likes[a.id] = 1; save(); likeB.querySelector('.bl').textContent = `♥ ${r.likes}`; likeB.classList.add('liked'); }
   }, { cls: `small ${liked ? 'liked' : ''}` });
-  const card = win(a.title, [box, h('div', { class: 'meta' }, h('span', { class: 'muted', text: `by ${a.nick}` }), h('span', { class: 'acts' }, likeB, btn('view', null, { href: `#/art/${a.id}`, cls: 'small' })))], { cls: 'art', right: `${a.w}x${a.h}` });
+  const tag = a.featured ? h('span', { class: 'feat', text: '★ featured' }) : likeB;
+  const card = win(a.title, [box, h('div', { class: 'meta' }, h('span', { class: 'muted', text: `by ${a.nick}` }), h('span', { class: 'acts' }, tag, btn(a.featured ? '▶ run' : 'view', null, { href: `#/art/${a.id}`, cls: 'small' })))], { cls: 'art', right: `${a.w}x${a.h}` });
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target' }), a.w, a.h, { max: 9, min: 2 }));
   return card;
 }
@@ -983,16 +994,18 @@ async function galleryView(sort = 'new') {
   const w = win('GALLERY', list, { cls: 'scroll', right: 'made by players' });
   w.style.flex = '1';
   main.replaceChildren(h('div', { class: 'page' }, tabs, w));
+  const feat = [h('div', { class: 'ghd', text: '# featured · launch examples by the codel team · press run to play' }), ...FEATURED.map(artCard)];
   const res = await api(`gallery?sort=${sort}`);
-  if (!res || res.error) { list.replaceChildren(h('p', { class: 'muted', text: API_OFF ? 'The community gallery is offline on this mirror. The studio still works.' : 'Could not load the gallery. Try again in a moment.' })); return; }
-  if (!res.items.length) { list.replaceChildren(h('p', { class: 'muted', text: 'Nothing here yet. Be the first: open the studio and publish something.' })); return; }
-  list.replaceChildren(...res.items.map(artCard));
+  const note = (t) => h('div', { class: 'ghd muted', text: t });
+  if (!res || res.error) { list.replaceChildren(note(API_OFF ? '# community · player uploads open when the online gallery launches. the studio works now.' : '# community · could not load right now. try again in a moment.'), ...feat); return; }
+  if (!res.items.length) { list.replaceChildren(note('# community · nothing yet. be the first: open the studio and publish something.'), ...feat); return; }
+  list.replaceChildren(h('div', { class: 'ghd', text: '# community' }), ...res.items.map(artCard), ...feat);
 }
 async function artView(id) {
   const festive = seasonal();
   setTheme(festive, true); setNav('gallery', `art-${id}`);
   main.replaceChildren(h('p', { class: 'loading', text: 'loading' }));
-  const a = await api(`gallery/${id}`);
+  const a = id.startsWith('f-') ? featuredById(id) : await api(`gallery/${id}`);
   if (!a || a.error) return notFound();
   setStatus(`${a.title} by ${a.nick}`);
   const box = h('div'); box.style.height = '100%';
@@ -1011,14 +1024,15 @@ async function artView(id) {
   let live = null;
   const runB = btn('▶ RUN LIVE', () => {
     if (!live) {
-      live = liveCanvas({ onLog: (s) => out.append(h('div', { text: s })), onError: (s) => out.append(h('div', { class: 'err', text: `error: ${s}` })) });
+      const add = (el) => { out.append(el); while (out.childNodes.length > 60) out.firstChild.remove(); };
+      live = liveCanvas({ onLog: (s) => add(h('div', { text: s })), onError: (s) => add(h('div', { class: 'err', text: `error: ${s}` })) });
       box.classList.remove('fitbox'); box.classList.add('livebox'); box.replaceChildren(live.el);
     }
     live.run(a.code, a.w, a.h); setTimeout(() => live.focus(), 60);
   }, { primary: true, title: 'Runs this code in a locked sandbox: no network, no storage' });
   const w = win(a.title, box, { right: `${a.w}x${a.h}`, foot: 'live code runs in a locked sandbox · no network · no storage' }); w.style.flex = '1';
   main.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'row' }, btn('back', null, { href: '#/gallery' }), runB, likeB, remix, rep, h('span', { class: 'muted small', text: `by ${a.nick} · ${new Date(a.created).toLocaleDateString()}` })),
+    h('div', { class: 'row' }, btn('back', null, { href: '#/gallery' }), runB, ...(a.featured ? [] : [likeB]), remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${a.nick}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
     w, out,
     h('details', { class: 'peek' }, h('summary', { text: 'view code' }), h('pre', { text: a.code }))));
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target', tint: true }), a.w, a.h));
@@ -1069,7 +1083,7 @@ function route() {
   else if (a === 'play' && b) playView(b);
   else if (a === 'studio') studioView();
   else if (a === 'gallery') galleryView(b === 'top' ? 'top' : 'new');
-  else if (a === 'art' && /^\d+$/.test(b || '')) artView(b);
+  else if (a === 'art' && /^(\d+|f-[a-z]+)$/.test(b || '')) artView(b);
   else if (a === 'stats') statsView();
   else if (a === 'learn') learnView();
   else notFound();
@@ -1080,7 +1094,7 @@ addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
-  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats' }[e.key];
+  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn' }[e.key];
   if (go) { location.hash = go; e.preventDefault(); }
   else if (e.key === '?') { openHelp(); e.preventDefault(); }
 });
@@ -1094,6 +1108,7 @@ function openHelp() {
 /*  start                                                              */
 /* ================================================================== */
 (async function start() {
+  if (framedByOthers()) { document.body.textContent = 'Codel cannot be shown inside another site. Open it directly.'; return; }
   measureRatio();
   const lay = new URLSearchParams(location.search).get('layout');
   if (lay === 'v' || lay === 'h') { store.layout = lay; save(); }

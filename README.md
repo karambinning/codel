@@ -57,5 +57,10 @@ Then in the Cloudflare dashboard: **Pages → codel → Custom domains** to add 
 - [x] Static site live on GitHub Pages
 - [ ] Optional: custom domain
 - [ ] D1 created + migrated, `ADMIN_KEY` and `IP_SALT` secrets set, `ALLOWED_ORIGIN` set
+- [ ] `IP_SALT` is a long random secret (without it, IP hashes use a public default and could be reversed)
+- [ ] Narrow `connect-src` in `public/index.html` from `https://*.pages.dev` to the real API origin
+- [ ] Protect the `main` branch (require the test check) and turn on private vulnerability reporting
+- [ ] Add a private contact (email) to `privacy.html` for data requests, and pick a licence for the repo
+- [ ] Trademark search on the name "Codel" before any paid or commercial use
 - [ ] Play door 1 on the live site on a phone and a laptop; check the share text and global stats
 - [ ] Post the teaser + door 1–3 cards (see `marketing/LAUNCH_KIT.md`)

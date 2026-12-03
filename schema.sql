@@ -32,13 +32,16 @@ CREATE INDEX IF NOT EXISTS art_top ON art (hidden, created, likes);
 CREATE TABLE IF NOT EXISTS likes (
   art    INTEGER NOT NULL,
   player TEXT    NOT NULL,
+  ip     TEXT    NOT NULL DEFAULT '',   -- salted hash: one like per network
   PRIMARY KEY (art, player)
 );
+CREATE INDEX IF NOT EXISTS likes_ip ON likes (art, ip);
 
 CREATE TABLE IF NOT EXISTS reports (
   art     INTEGER NOT NULL,
   player  TEXT    NOT NULL,
   reason  TEXT    NOT NULL DEFAULT '',
+  ip      TEXT    NOT NULL DEFAULT '',  -- salted hash: auto-hide counts distinct networks
   created INTEGER NOT NULL,
   PRIMARY KEY (art, player)
 );

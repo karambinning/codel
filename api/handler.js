@@ -35,10 +35,20 @@ function latestDate(now = Date.now()) {
 }
 
 async function hashIp(req, env) {
-  const ip = req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || 'local';
+  // cf-connecting-ip is set by Cloudflare (and by server.mjs from the socket). X-Forwarded-For is client-controlled, so it is ignored.
+  const ip = req.headers.get('cf-connecting-ip') || 'local';
   const data = new TextEncoder().encode(`${env.IP_SALT || 'codel'}:${ip}`);
   const buf = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(buf)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Constant-time secret comparison (compare hashes, so length and content do not leak through timing). */
+async function sameSecret(a, b) {
+  const h = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))));
+  const [x, y] = await Promise.all([h(a), h(b)]);
+  let d = 0;
+  for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0;
 }
 
 /** Fixed-window rate limit stored in the DB. Returns true if allowed. */
@@ -105,6 +115,7 @@ async function route(req, env, url) {
     if (!(runs >= 1 && runs <= MAX_RUNS)) return bad('bad runs');
     const code = String(b.code || '').slice(0, MAX_CODE);
     const chars = countChars(code);
+    if (p.budget && chars > p.budget) return bad('over the code budget');
     let nick = String(b.nick || '');
     if (nick && (!NICK_RE.test(nick) || !isClean(nick))) nick = '';
     const ipk = await hashIp(req, env);
@@ -173,17 +184,21 @@ async function route(req, env, url) {
     const ipk = await hashIp(req, env);
     if (!(await limit(db, `act:${ipk}`, 300, 3600))) return bad('slow down', 429);
     if (m[2] === 'like') {
-      const r = await db.prepare('INSERT OR IGNORE INTO likes (art, player) VALUES (?, ?)').bind(id, b.player).run();
+      // one like per player id AND per network, so minting new player ids does not farm likes
+      const dupe = await db.prepare('SELECT 1 AS x FROM likes WHERE art = ? AND ip = ?').bind(id, ipk).first();
+      const r = dupe ? { meta: { changes: 0 } } : await db.prepare('INSERT OR IGNORE INTO likes (art, player, ip) VALUES (?, ?, ?)').bind(id, b.player, ipk).run();
       if (r.meta && r.meta.changes) await db.prepare('UPDATE art SET likes = likes + 1 WHERE id = ?').bind(id).run();
       const row = await db.prepare('SELECT likes FROM art WHERE id = ?').bind(id).first();
       return json({ likes: row.likes });
     }
     const reason = cleanText(b.reason, 200);
-    const r = await db.prepare('INSERT OR IGNORE INTO reports (art, player, reason, created) VALUES (?, ?, ?, ?)')
-      .bind(id, b.player, reason, Date.now()).run();
+    const r = await db.prepare('INSERT OR IGNORE INTO reports (art, player, reason, ip, created) VALUES (?, ?, ?, ?, ?)')
+      .bind(id, b.player, reason, ipk, Date.now()).run();
     if (r.meta && r.meta.changes) {
-      await db.prepare('UPDATE art SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ? THEN 1 ELSE hidden END WHERE id = ?')
-        .bind(+(env.REPORT_THRESHOLD || 3), id).run();
+      // auto-hide needs reports from distinct networks, so one person cannot hide a piece with fresh player ids
+      const n = (await db.prepare('SELECT COUNT(DISTINCT ip) AS n FROM reports WHERE art = ?').bind(id).first()).n;
+      await db.prepare('UPDATE art SET reports = ?, hidden = CASE WHEN ? >= ? THEN 1 ELSE hidden END WHERE id = ?')
+        .bind(n, n, +(env.REPORT_THRESHOLD || 3), id).run();
     }
     return json({ ok: true });
   }
@@ -191,7 +206,9 @@ async function route(req, env, url) {
   /* ---------- moderation (needs ADMIN_KEY secret) ---------- */
   if (path.startsWith('/api/admin/')) {
     const key = req.headers.get('x-admin-key') || '';
-    if (!env.ADMIN_KEY || key.length < 16 || key !== env.ADMIN_KEY) return bad('unauthorized', 401);
+    if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 16 || !(await sameSecret(key, env.ADMIN_KEY))) return bad('unauthorized', 401);
+    const ipk = await hashIp(req, env);
+    if (!(await limit(db, `adm:${ipk}`, 60, 3600))) return bad('slow down', 429);
     if (path === '/api/admin/reports' && method === 'GET') {
       const rows = (await db.prepare(
         "SELECT a.id, a.title, a.nick, a.output, a.reports, a.hidden, GROUP_CONCAT(r.reason, ' | ') AS reasons FROM art a JOIN reports r ON r.art = a.id GROUP BY a.id ORDER BY a.reports DESC LIMIT 100"

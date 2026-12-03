@@ -391,3 +391,13 @@ iframe.live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0
   .tart { font-size: 10px; }
   .tlab { font-size: 9px; }
 }
+
+.chars.over { color: var(--bad); }
+.gallery .ghd { grid-column: 1 / -1; color: var(--acc); font-size: 12px; padding: 2px 0; }
+.gallery .ghd.muted { color: var(--muted); }
+.art .feat { color: var(--acc3); font-size: 11px; }
+.nav a.navlock { color: var(--muted); }
+.nav a.navlock .lk { color: var(--dim); font-size: 10px; margin-left: 2px; }
+.nav a.navlock.on { color: var(--bg); }
+.nav a.navlock.on .lk { color: inherit; }
+@media (max-width: 760px) { .nav a.navlock { display: none; } }

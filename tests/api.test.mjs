@@ -71,7 +71,11 @@ test('gallery: post, list, like once, moderation, report auto-hide', async () =>
   await call('POST', `/api/gallery/${id}/like`, { player: P('e') });
   r = await call('POST', `/api/gallery/${id}/like`, { player: P('e') });
   assert.equal(r.json.likes, 1);
-  for (const p of 'f12') await call('POST', `/api/gallery/${id}/report`, { player: P(p), reason: 'test' });
+  // three reports from ONE network do not hide a piece (fresh player ids are free to mint)...
+  for (const p of 'abc') await call('POST', `/api/gallery/${id}/report`, { player: P(p), reason: 'test' });
+  assert.equal((await call('GET', '/api/gallery')).json.items.length, 1, 'one network cannot hide a piece');
+  // ...three distinct networks do
+  for (const p of 'f12') await call('POST', `/api/gallery/${id}/report`, { player: P(p), reason: 'test' }, { 'cf-connecting-ip': `10.0.0.${p.charCodeAt(0)}` });
   r = await call('GET', '/api/gallery');
   assert.equal(r.json.items.length, 0, 'hidden after 3 reports');
   assert.equal((await call('GET', '/api/admin/reports')).status, 401);
