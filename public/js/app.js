@@ -1,8 +1,9 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
 import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js';
 import { startPlasma } from './bg.js';
-import { MAX_RUNS, MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js';
 import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js';
+import { NEWS } from './news.js';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -359,22 +360,94 @@ function fitTree(box) {
   fit();
 }
 
-function heroEl({ festive, tagline, sub, primary, extra = [], stat }) {
+/* ---------- hero side panel: icon tiles, news log, community pulse ---------- */
+const TILES = [
+  { key: 'gallery', label: 'gallery', art: '▚▞▚', href: '#/gallery' },
+  { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
+  { key: 'learn', label: 'learn', art: '{ }', href: '#/learn', locked: true },
+  { key: 'help', label: 'help', art: ' ? ', action: () => openHelp() },
+  { key: 'share', label: 'share', art: '<·>', action: () => doShare(`Codel: the daily ASCII code puzzle. ${location.origin}${location.pathname}`) },
+];
+function tilesEl() {
+  return h('nav', { class: 'tiles', 'aria-label': 'More' }, ...TILES.map((t) => {
+    const inner = [h('pre', { class: 'tart', 'aria-hidden': 'true', text: `┌───┐\n│${t.art}│\n└───┘` }), h('span', { class: 'tlab', text: t.locked ? `${t.label}·lock` : t.label })];
+    return t.href
+      ? h('a', { class: `tile ${t.locked ? 'locked' : ''}`, href: t.href, title: t.locked ? `${t.label} (locked while we build it)` : t.label }, ...inner)
+      : h('button', { class: 'tile', type: 'button', onclick: t.action, title: t.label }, ...inner);
+  }));
+}
+function newsEl() {
+  const body = h('div', { class: 'newslog' }, ...NEWS.slice(0, 4).map((n) =>
+    h('div', { class: 'nl' }, h('span', { class: 'nd', text: n.date.slice(5).replace('-', '/') }), ' ', h('span', { class: `nt t-${n.tag}`, text: n.tag.padEnd(5) }), ' ', h('span', { text: n.text }))));
+  return win('NEWS.LOG', body, { cls: 'news', right: 'updates' });
+}
+function pulseEl(puzzleId) {
+  const el = h('div', { class: 'pulse' }, h('span', { class: 'dotlive', text: '●' }), ' ', h('span', { class: 'ptxt', text: API_OFF ? 'community: share what you make in the studio' : 'community: syncing' }));
+  if (!API_OFF) {
+    Promise.all([puzzleId ? api(`stats?puzzle=${puzzleId}`) : null, api('gallery?sort=new')]).then(([s, g]) => {
+      const parts = [];
+      if (s && !s.error) parts.push(`${s.players} played today`);
+      const a = g && !g.error && g.items && g.items[0];
+      el.querySelector('.ptxt').replaceChildren(document.createTextNode(`community: ${parts.join(' · ')}${parts.length && a ? ' · ' : ''}`), a ? h('a', { href: `#/art/${a.id}`, text: `new: "${a.title}" by ${a.nick}` }) : (parts.length ? '' : 'be the first to publish'));
+    });
+  }
+  return el;
+}
+const homeCls = () => `home ${store.layout === 'v' ? 'vert' : ''}`;
+
+function heroEl({ festive, tagline, sub, primary, extra = [], stat, puzzleId }) {
   const hero = h('div', { class: 'hero' });
-  const logoBox = h('div', { style: null });
-  logoBox.style.width = '100%'; logoBox.style.textAlign = 'center';
+  const logoBox = h('div', { class: 'logobox' });
   const logo = logoEl(festive);
   logoBox.append(logo);
   const tag = h('p', { class: 'tagline acc2' });
   const cd = h('pre', { class: 'countdown', 'aria-label': 'time until the next puzzle' });
-  hero.append(logoBox, tag, h('p', { class: 'sub-tag', text: sub }),
+  const mainCol = h('div', { class: 'hero-main' }, logoBox, tag, h('p', { class: 'sub-tag', text: sub }),
     h('div', { class: 'muted small', text: festive ? 'next door opens in' : 'new puzzles in' }), cd,
     h('div', { class: 'row center' }, primary, ...extra),
     stat ? h('div', { class: 'stat-line', text: stat }) : '');
+  const side = h('div', { class: 'hero-side' }, tilesEl(), newsEl(), pulseEl(puzzleId));
+  hero.append(mainCol, side);
   countdownTo(cd);
   const stop = typeInto(tag, tagline, { cps: 40 }); onCleanup(stop);
   requestAnimationFrame(() => fitLogo(logo, logoBox));
   return hero;
+}
+
+/* ================================================================== */
+/*  LEARN: locked until public release                                 */
+/* ================================================================== */
+const LEARN_OPEN = false;
+function learnView() {
+  setTheme(false, true); setNav('', 'learn');
+  setStatus('learn · locked');
+  const preview = LOCAL && new URLSearchParams(location.search).has('learn');
+  const lock = `      .-""-.
+     / .--. \\
+    / /    \\ \\
+    | |    | |
+    | |.-""-.|
+   ///\`.::::.\`\\
+  ||| ::/  \\:: ;
+  ||; ::\\__/:: ;
+   \\\\\\ '::::' /
+    \`=':-..-'\``;
+  const tracks = [
+    ['01', 'first light', 'put(), loops, the grid'],
+    ['02', 'shapes', 'distance, circles, abs()'],
+    ['03', 'patterns', 'modulo, stripes, checkers'],
+    ['04', 'motion', 'frame(t), sin(), animation'],
+    ['05', 'play', 'keys, state, your first game'],
+  ];
+  const body = (LEARN_OPEN || preview)
+    ? [h('p', { class: 'acc3', text: preview ? '# owner preview (localhost only)' : '# learn' }), h('pre', { class: 'ref', text: tracks.map(([n, a, b]) => `${n}  ${a.padEnd(12)} ${b}`).join('\n') })]
+    : [h('pre', { class: 'acc3 lockart', text: lock, 'aria-hidden': 'true' }),
+      h('p', { class: 'acc', text: '> learn mode is locked' }),
+      h('p', { text: 'Learn to code one picture at a time: short lessons that end in something you drew yourself.' }),
+      h('p', { class: 'muted', text: "We're still building it. It unlocks for everyone on public release, and the news log will say when." }),
+      h('pre', { class: 'ref', text: tracks.map(([n, a]) => `${n}  ${a.padEnd(12)} ░░░░░░ locked`).join('\n') }),
+      h('div', { class: 'row' }, btn('back home', null, { href: '#/', primary: true }), btn('play classic', null, { href: '#/classic' }))];
+  main.replaceChildren(h('div', { class: 'page center learn' }, win('LEARN.SH', body, { cls: 'solid', right: LEARN_OPEN ? 'open' : 'locked' })));
 }
 
 function adventHome() {
@@ -399,12 +472,13 @@ function adventHome() {
     primary: before ? btn('DOORS OPEN 3 DEC', null, { href: '#/classic', primary: true }) : btn(`OPEN DOOR ${target}`, null, { href: `#/play/${adventId(target)}`, primary: true }),
     extra: [btn('classic', null, { href: '#/classic' }), btn('studio', null, { href: '#/studio' })],
     stat: `streak ${st.cur}  ·  solved ${solved}/25  ·  perfect ${ADVENT.filter((d) => store.progress[adventId(d.n)]?.best === 100).length}`,
+    puzzleId: doorOpen(target) ? adventId(target) : null,
   });
   const calBox = h('div', { style: null });
   calBox.style.cssText = '';
   const cal = win('ADVENT.SH', calBox, { cls: 'calwin', right: `dec ${ADVENT_YEAR}`, foot: 'one door a day · 6 runs each' });
   calBox.style.width = '100%'; calBox.style.height = '100%';
-  main.replaceChildren(h('div', { class: 'home' }, hero, cal));
+  main.replaceChildren(h('div', { class: homeCls() }, hero, cal));
   requestAnimationFrame(() => fitTree(calBox));
 }
 
@@ -428,23 +502,26 @@ function classicHome() {
     primary: first ? btn('PLAY TODAY', null, { href: `#/play/${first}`, primary: true }) : btn('STUDIO', null, { href: '#/studio', primary: true }),
     extra: seasonal() ? [btn('advent', null, { href: '#/' }), btn('studio', null, { href: '#/studio' })] : [btn('studio', null, { href: '#/studio' })],
     stat: `streak ${st.cur}  ·  best ${st.best}  ·  today ${doneN}/3`,
+    puzzleId: ids[0],
   });
   const cards = h('div', { class: 'dailies' });
   if (!ids.length) cards.append(win('DAILY', h('p', { class: 'muted', text: 'Daily puzzles start on launch day.' })));
   ids.forEach((id, i) => {
     const p = getPuzzle(id), pr = store.progress[id];
     const art = h('div', { class: 'art' });
+    const lv = h('div', { class: `lvl tier-${p.tier}` }, h('span', { class: 'on', text: '█'.repeat((i + 1) * 3) }), h('span', { class: 'off', text: '░'.repeat(9 - (i + 1) * 3) }), ` ${p.tier.toUpperCase()}`);
     const info = h('div', {},
-      h('div', { class: `tier-${p.tier}`, text: `${['■□□', '■■□', '■■■'][i]} ${p.tier}` }),
-      h('div', { class: 'small muted', text: `${p.w} x ${p.h} · ${pr?.done ? `best ${pr.best}%` : pr?.runs?.length ? `${pr.runs.length}/${MAX_RUNS} runs` : 'unplayed'}` }),
+      lv,
+      h('div', { class: 'desc', text: p.desc }),
+      h('div', { class: 'meta2', text: `${p.w} x ${p.h} · ${pr?.done ? `best ${pr.best}%` : pr?.runs?.length ? `${pr.runs.length}/${MAX_RUNS} runs` : 'unplayed'}` }),
       h('div', { class: 'row', style: null }, btn(pr?.done ? 'REVIEW' : pr?.runs?.length ? 'CONTINUE' : 'PLAY', null, { href: `#/play/${id}`, primary: !pr?.done })));
     const body = h('div', { class: 'daily-in' });
     body.append(art, info);
     const w = win(`${i + 1}/3 ${p.title}`, [art, info], { cls: 'daily', right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier });
     cards.append(w);
-    requestAnimationFrame(() => fitInto(art, gridEl(renderRef(p), { cls: 'target' }), p.w, p.h, { max: 12 }));
+    requestAnimationFrame(() => fitInto(art, gridEl(renderRef(p), { cls: 'target', tint: true }), p.w, p.h, { max: 12 }));
   });
-  main.replaceChildren(h('div', { class: 'home' }, hero, cards));
+  main.replaceChildren(h('div', { class: homeCls() }, hero, cards));
 }
 
 /* ================================================================== */
@@ -577,7 +654,7 @@ function playView(id) {
   };
 
   requestAnimationFrame(() => {
-    fitInto(tBox, gridEl(target, { cls: 'target', tint: festive }), p.w, p.h);
+    fitInto(tBox, gridEl(target, { cls: 'target', tint: true }), p.w, p.h);
     setY = fitInto(yBox, gridEl(blank, { tint: true }), p.w, p.h);
     if (pr.bestRows) showYours(pr.bestRows, diff(target, pr.bestRows));
   });
@@ -696,65 +773,185 @@ function resultDialog(p, pr) {
 }
 
 /* ================================================================== */
-/*  STUDIO (free roam)                                                 */
+/*  LIVE CANVAS: sandboxed iframe + worker (see sandbox.js)            */
 /* ================================================================== */
-const SIZES = [[24, 10], [32, 12], [40, 16], [48, 20], [64, 24], [64, 32]];
-const STUDIO_START = `// free roam: draw anything, then share it to the gallery
+function liveCanvas({ onLog, onError, onStatus, onSize } = {}) {
+  const frame = h('iframe', { class: 'live', src: 'sandbox.html', sandbox: 'allow-scripts', title: 'Live canvas', allow: 'autoplay' });
+  let ready = false, queued = null, snapWait = null;
+  const send = (m) => frame.contentWindow && frame.contentWindow.postMessage(m, '*');
+  const onMsg = (e) => {
+    if (e.source !== frame.contentWindow) return;
+    const m = e.data || {};
+    if (m.type === 'ready') { ready = true; if (queued) { send(queued); queued = null; } }
+    else if (m.type === 'log') onLog && onLog(String(m.text));
+    else if (m.type === 'error') onError && onError(String(m.text));
+    else if (m.type === 'status') onStatus && onStatus(String(m.state));
+    else if (m.type === 'size') onSize && onSize(m.w, m.h);
+    else if (m.type === 'snap' && snapWait) { snapWait(m); snapWait = null; }
+  };
+  addEventListener('message', onMsg);
+  onCleanup(() => removeEventListener('message', onMsg));
+  return {
+    el: frame,
+    run(code, w, h) { const m = { type: 'run', code, w, h }; if (ready) send(m); else queued = m; },
+    stop() { send({ type: 'stop' }); },
+    focus() { frame.focus(); send({ type: 'focus' }); },
+    snap() { return new Promise((res) => { snapWait = res; send({ type: 'snap' }); setTimeout(() => { if (snapWait) { snapWait({ rows: null }); snapWait = null; } }, 1500); }); },
+  };
+}
+
+/* ================================================================== */
+/*  STUDIO (free roam: full capability, sandboxed)                     */
+/* ================================================================== */
+const SIZES = [[40, 20], [64, 32], [80, 40], [120, 60], [160, 90]];
+const EXAMPLES = {
+  plasma: `// LIVE PLASMA · draw(x, y, t) runs for every cell, every frame
+// return a character, or [character, colour]
+function draw(x, y, t) {
+  const v = sin(x / 6 + t) + sin(y / 3 - t * 1.3) + sin((x + y) / 9 + t * 0.7)
+  const i = floor((v + 3) / 6 * 9)
+  return [' .:-=+*#%@'[i], hsl(190 + v * 25, 100, 35 + i * 6)]
+}
+`,
+  snake: `// SNAKE · click the canvas, then arrow keys or WASD
+size(40, 20)
+let snake, dir, food, score, dead, acc
+function setup() {
+  snake = [[20, 10], [19, 10], [18, 10]]; dir = [1, 0]
+  food = [rnd(W - 2) + 1, rnd(H - 3) + 2]; score = 0; dead = false; acc = 0
+}
+function keydown(k) {
+  k = k.toLowerCase()
+  if ((k == 'arrowup' || k == 'w') && dir[1] == 0) dir = [0, -1]
+  if ((k == 'arrowdown' || k == 's') && dir[1] == 0) dir = [0, 1]
+  if ((k == 'arrowleft' || k == 'a') && dir[0] == 0) dir = [-1, 0]
+  if ((k == 'arrowright' || k == 'd') && dir[0] == 0) dir = [1, 0]
+  if (dead && k == ' ') setup()
+}
+function click(x, y) { // tap to steer on a phone
+  const [hx, hy] = snake[0], dx = x - hx, dy = (y - hy) * 2
+  if (abs(dx) > abs(dy)) { if (dir[0] == 0) dir = [sign(dx), 0] } else if (dir[1] == 0) dir = [0, sign(dy)]
+  if (dead) setup()
+}
+function step() {
+  const [hx, hy] = snake[0], nx = hx + dir[0], ny = hy + dir[1]
+  if (nx < 1 || ny < 2 || nx >= W - 1 || ny >= H - 1 || snake.some(([x, y]) => x == nx && y == ny)) { dead = true; beep(110, 300); return }
+  snake.unshift([nx, ny])
+  if (nx == food[0] && ny == food[1]) { score++; beep(880, 60); food = [rnd(W - 2) + 1, rnd(H - 3) + 2] } else snake.pop()
+}
+function frame(t, dt) {
+  acc += dt
+  if (!dead && acc > 0.09) { acc = 0; step() }
+  clear()
+  box(0, 1, W, H - 1, '#1aa8d8')
+  text(1, 0, 'SNAKE  score ' + score, '#f5c518')
+  put(food[0], food[1], '@', '#ff3355')
+  snake.forEach(([x, y], i) => put(x, y, i ? 'o' : 'O', i ? '#3ef08a' : '#e6f6ff'))
+  if (dead) text(W / 2 - 10, H / 2, ' GAME OVER · space ', '#ff3355')
+}
+`,
+  starfield: `// WARP · the pixel layer (ctx, PW x PH) under an ASCII overlay
+const stars = Array.from({ length: 320 }, () => [rand(-1, 1), rand(-1, 1), rand(0.1, 1)])
+function frame(t, dt) {
+  ctx.fillStyle = 'rgba(4, 8, 15, 0.35)'; ctx.fillRect(0, 0, PW, PH)
+  for (const s of stars) {
+    s[2] -= dt * 0.3
+    if (s[2] < 0.05) { s[0] = rand(-1, 1); s[1] = rand(-1, 1); s[2] = 1 }
+    const x = PW / 2 + s[0] / s[2] * PW / 2, y = PH / 2 + s[1] / s[2] * PH / 2, r = (1 - s[2]) * 5
+    ctx.fillStyle = hsl(195, 100, 55 + (1 - s[2]) * 45); ctx.fillRect(x, y, r, r)
+  }
+  clear(); box(1, 1, 22, 3, '#1aa8d8'); text(3, 2, 'WARP ' + String(floor(t * 37) % 1000).padStart(3, '0') + ' ly/s', '#f5c518')
+}
+`,
+  paint: `// PAINT · drag on the canvas. keys 1-4 change colour, c clears
+let col = '#00d4ff'
+function frame() {
+  if (mouse.down) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc((mouse.x + 0.5) * 8, (mouse.y + 0.5) * 16, 10, 0, TAU); ctx.fill() }
+  clear(); box(0, 0, W, H, '#1f3654', 'PAINT · 1-4 colour · c clear')
+}
+function keydown(k) {
+  col = { 1: '#00d4ff', 2: '#f5c518', 3: '#ff3355', 4: '#e6f6ff' }[k] || col
+  if (k == 'c') clearPixels()
+}
+`,
+  rings: `// CLASSIC · return a character for every cell (a still picture)
 function draw(x, y) {
-  const cx = W / 2, cy = H / 2
-  const d = hypot((x - cx) / 2, y - cy)
+  const d = hypot((x - W / 2) / 2, y - H / 2)
   return ' .:-=+*#%@'[floor(d) % 10]
 }
-`;
+`,
+};
+const API_DOC = `// everything is optional. write plain JavaScript.
+setup()              runs once
+frame(t, dt)         runs every frame (t, dt in seconds)
+draw(x, y, t)        return a char (or [char, colour]) per cell
+keydown(k) keyup(k)  keyboard  · key('up') keys mouse.x/y/down
+click(x, y) move(x, y)   mouse / touch, in cells
+
+size(w, h)           grid size (max 160 x 90)  W H
+put(x, y, c, col)    text(x, y, "hi", col)   get(x, y)
+fill(c) clear() cls() line() rect() box() circle()
+color(c) background(c) hsl(h, s, l) rgb(r, g, b)
+ctx                  a 2D canvas (PW x PH pixels) under the grid
+beep(freq, ms)       sound   · log(...) prints below
+rand(a, b) rnd(n) pick(arr) noise(x, y)  + all of Math
+
+sandbox: no network, no storage, no cookies. hung scripts are stopped.`;
+
 function studioView() {
   const festive = seasonal();
   setTheme(festive, true); setNav('studio', 'studio');
   const st = store.studio;
-  st.code ||= STUDIO_START; st.size ||= 2;
-  const [W0, H0] = SIZES[st.size];
-  let size = [W0, H0], rows = Array(H0).fill(' '.repeat(W0));
-  const canvasBox = h('div');
-  const sizeSel = h('select', { 'aria-label': 'Canvas size', onchange: () => { st.size = +sizeSel.value; size = SIZES[st.size]; save(); run(); } },
+  if (!st.v2) { st.v2 = 1; if (!st.code || st.code.includes('free roam: draw anything')) st.code = EXAMPLES.plasma; st.size = 1; }
+  st.size = Math.min(SIZES.length - 1, st.size ?? 1);
+  let size = SIZES[st.size].slice(), status = 'idle';
+  const out = h('div', { class: 'stdout' });
+  const log = (s, cls = '') => { out.append(h('div', { class: cls, text: s })); while (out.childNodes.length > 60) out.firstChild.remove(); out.scrollTop = out.scrollHeight; };
+  const live = liveCanvas({
+    onLog: (s) => log(s),
+    onError: (s) => { log(`error: ${s}`, 'err'); setStatus('studio · error'); },
+    onStatus: (s) => { status = s; setStatus(`studio · ${s}`); if (s === 'done') log('done (still picture)', 'ok'); if (s === 'hung') log('stopped a hung script', 'err'); },
+    onSize: (w, hh) => { size = [w, hh]; cWin.querySelector('.wr').textContent = `${w}x${hh}`; },
+  });
+  const sizeSel = h('select', { 'aria-label': 'Default grid size', onchange: () => { st.size = +sizeSel.value; size = SIZES[st.size].slice(); save(); run(); } },
     ...SIZES.map(([w, hh], i) => h('option', { value: i, text: `${w} x ${hh}` })));
   sizeSel.value = st.size;
+  const exSel = h('select', { 'aria-label': 'Load an example', onchange: () => { if (!exSel.value) return; ed.set(EXAMPLES[exSel.value]); st.code = ed.ta.value; save(); exSel.value = ''; run(); } },
+    h('option', { value: '', text: 'examples…' }), ...Object.keys(EXAMPLES).map((k) => h('option', { value: k, text: k })));
   const ed = codeEditor(st.code, { onRun: () => run(), onChange: (v) => { st.code = v; save(); } });
-  const out = h('div', { class: 'stdout' });
-  const log = (s, cls = '') => { out.append(h('div', { class: cls, text: s })); while (out.childNodes.length > 30) out.firstChild.remove(); out.scrollTop = out.scrollHeight; };
+  ed.ta.setAttribute('maxlength', STUDIO_MAX_CODE);
   const title = h('input', { maxlength: 40, placeholder: 'title', 'aria-label': 'Title', value: st.title || '' });
   const nick = h('input', { maxlength: 16, placeholder: 'your name (optional)', 'aria-label': 'Name', value: store.nick || '' });
   title.addEventListener('input', () => { st.title = title.value; save(); });
   nick.addEventListener('input', () => { store.nick = nick.value.replace(/[^A-Za-z0-9_-]/g, ''); save(); });
   const pubBtn = btn('PUBLISH', () => publish(), { title: 'Share to the community gallery' });
-  const runBtn = btn('RUN', () => run(), { primary: true });
-  const edWin = win('STUDIO.JS', [ed.box, ed.syms, h('div', { class: 'actions' }, runBtn, h('span', { class: 'muted small', text: 'size' }), sizeSel)], { cls: 'flex', right: 'free roam' });
-  const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'gallery is public' });
-  const cWin = win('CANVAS', canvasBox, { right: `${size[0]}x${size[1]}` });
+  const runBtn = btn('RUN', () => run(), { primary: true, title: 'Run (Ctrl/Cmd + Enter)' });
+  const stopBtn = btn('stop', () => live.stop());
+  const apiBtn = btn('api', () => showApi());
+  const edWin = win('STUDIO.JS', [ed.box, ed.syms, h('div', { class: 'actions' }, runBtn, stopBtn, exSel, sizeSel, apiBtn)], { cls: 'flex', right: 'games · animation · anything' });
+  const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'public gallery' });
+  const cBox = h('div', { class: 'livebox' }, live.el);
+  const cWin = win('CANVAS', cBox, { right: `${size[0]}x${size[1]}`, foot: 'click to focus · keys, mouse, touch' });
   main.replaceChildren(h('div', { class: 'play studio' },
-    h('div', { class: 'ghead' }, h('div', {}, h('div', { class: 'path' }, h('b', { text: '~/studio' }), ' · free roam'), h('h1', { text: 'Code anything' })), h('span', { class: 'muted small', text: 'remix, run, share' })),
+    h('div', { class: 'ghead' }, h('div', {}, h('div', { class: 'path' }, h('b', { text: '~/studio' }), ' · free roam'), h('h1', { text: 'Code anything' })), h('span', { class: 'muted small', text: 'pictures, animations, games' })),
     h('div', { class: 'left' }, cWin, h('div')), h('div', { class: 'right' }, edWin, pubWin)));
-  let setY = null;
-  let busy = false;
-  async function run() {
-    if (busy) return; busy = true;
-    const r = await runCode(ed.ta.value, size[0], size[1]);
-    (r.logs || []).forEach((l) => log(l));
-    if (!r.ok) log(`error: ${r.error}`, 'err');
-    rows = r.rows && r.rows.length === size[1] ? r.rows : Array(size[1]).fill(' '.repeat(size[0]));
-    cWin.querySelector('.wr').textContent = `${size[0]}x${size[1]}`;
-    const g = gridEl(rows, { cls: 'target', tint: festive });
-    if (!setY) setY = fitInto(canvasBox, g, size[0], size[1]);
-    else { setY(g); canvasBox.dispatchEvent(new Event('x')); }
-    // refit for size change
-    const f = Math.max(4, Math.min(22, canvasBox.clientWidth / (size[0] * CH_RATIO + 0.5), canvasBox.clientHeight / (size[1] * 1.15 + 0.2)));
-    g.style.setProperty('--cell', `${f.toFixed(1)}px`);
-    log(`ran in ${r.ms ?? '?'}ms`, r.ok ? 'ok' : 'err');
-    busy = false;
+  function run() {
+    out.replaceChildren();
+    log('$ run studio.js', 'you');
+    live.run(ed.ta.value, size[0], size[1]);
+    setTimeout(() => live.focus(), 50);
+  }
+  function showApi() {
+    $('#resBody').replaceChildren(win('STUDIO API', [h('pre', { class: 'ref', text: API_DOC }), h('div', { class: 'row' }, btn('close', () => $('#resDlg').close(), { primary: true }))], { cls: 'solid' }));
+    $('#resDlg').showModal();
   }
   async function publish() {
     if (API_OFF) return toast('the gallery is offline on this mirror');
     if (!title.value.trim()) return toast('add a title first');
     pubBtn.disabled = true;
-    const res = await api('gallery', { player: store.player, w: size[0], h: size[1], output: rows, code: ed.ta.value, title: title.value, nick: store.nick || '' });
+    const snap = await live.snap();
+    if (!snap.rows) { pubBtn.disabled = false; return toast('run your code first'); }
+    const res = await api('gallery', { player: store.player, w: snap.w, h: snap.h, output: snap.rows, code: ed.ta.value, title: title.value, nick: store.nick || '' });
     pubBtn.disabled = false;
     if (!res) return toast('could not reach the server');
     if (res.error) return toast(res.error);
@@ -804,17 +1001,27 @@ async function artView(id) {
     if (r && !r.error) { store.likes[a.id] = 1; save(); likeB.querySelector('.bl').textContent = `♥ ${r.likes}`; likeB.classList.add('liked'); }
   }, { cls: store.likes[a.id] ? 'liked' : '' });
   const rep = btn('report', async () => {
-    const reason = prompt('What is wrong with this art? (sent to moderators)');
+    const reason = prompt('What is wrong with this piece? (sent to moderators)');
     if (reason == null) return;
     const r = await api(`gallery/${a.id}/report`, { player: store.player, reason });
     toast(r && !r.error ? 'reported. thank you.' : 'could not report');
   });
-  const remix = btn('remix in studio', () => { store.studio.code = a.code; const i = SIZES.findIndex(([w, hh]) => w === a.w && hh === a.h); if (i >= 0) store.studio.size = i; save(); location.hash = '#/studio'; });
+  const remix = btn('remix', () => { store.studio.code = a.code; store.studio.v2 = 1; const i = SIZES.findIndex(([w, hh]) => w === a.w && hh === a.h); if (i >= 0) store.studio.size = i; save(); location.hash = '#/studio'; });
+  const out = h('div', { class: 'stdout' });
+  let live = null;
+  const runB = btn('▶ RUN LIVE', () => {
+    if (!live) {
+      live = liveCanvas({ onLog: (s) => out.append(h('div', { text: s })), onError: (s) => out.append(h('div', { class: 'err', text: `error: ${s}` })) });
+      box.classList.remove('fitbox'); box.classList.add('livebox'); box.replaceChildren(live.el);
+    }
+    live.run(a.code, a.w, a.h); setTimeout(() => live.focus(), 60);
+  }, { primary: true, title: 'Runs this code in a locked sandbox: no network, no storage' });
+  const w = win(a.title, box, { right: `${a.w}x${a.h}`, foot: 'live code runs in a locked sandbox · no network · no storage' }); w.style.flex = '1';
   main.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'row' }, btn('back', null, { href: '#/gallery' }), likeB, remix, rep, h('span', { class: 'muted small', text: `by ${a.nick} · ${new Date(a.created).toLocaleDateString()}` })),
-    (() => { const w = win(a.title, box, { right: `${a.w}x${a.h}` }); w.style.flex = '1'; return w; })(),
-    h('details', { class: 'peek' }, h('summary', { text: 'view code (it never runs unless you remix it)' }), h('pre', { text: a.code }))));
-  requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target', tint: festive }), a.w, a.h));
+    h('div', { class: 'row' }, btn('back', null, { href: '#/gallery' }), runB, likeB, remix, rep, h('span', { class: 'muted small', text: `by ${a.nick} · ${new Date(a.created).toLocaleDateString()}` })),
+    w, out,
+    h('details', { class: 'peek' }, h('summary', { text: 'view code' }), h('pre', { text: a.code }))));
+  requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target', tint: true }), a.w, a.h));
 }
 
 /* ================================================================== */
@@ -864,6 +1071,7 @@ function route() {
   else if (a === 'gallery') galleryView(b === 'top' ? 'top' : 'new');
   else if (a === 'art' && /^\d+$/.test(b || '')) artView(b);
   else if (a === 'stats') statsView();
+  else if (a === 'learn') learnView();
   else notFound();
   main.scrollTop = 0;
 }
@@ -887,6 +1095,8 @@ function openHelp() {
 /* ================================================================== */
 (async function start() {
   measureRatio();
+  const lay = new URLSearchParams(location.search).get('layout');
+  if (lay === 'v' || lay === 'h') { store.layout = lay; save(); }
   $('#host').textContent = 'advent';
   plasma = startPlasma($('#plasma'));
   setTheme(seasonal(), false);

@@ -6,7 +6,11 @@ const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW
 const LEVELS = 6;
 
 const PALETTES = {
-  classic: [[[0, 34, 42], [0, 62, 74], [0, 98, 114], [0, 145, 165], [0, 196, 220], [120, 246, 255]]],
+  // classic follows the portfolio's "signal" palette: phosphor cyan over steel blue, crisp peaks
+  classic: [
+    [[0, 40, 58], [0, 74, 104], [0, 116, 158], [0, 164, 214], [0, 212, 255], [200, 244, 255]],     // phosphor
+    [[12, 26, 46], [22, 44, 74], [36, 66, 104], [62, 98, 140], [110, 146, 186], [216, 236, 255]],  // steel
+  ],
   festive: [
     [[60, 4, 12], [100, 8, 22], [150, 14, 34], [200, 24, 48], [240, 48, 72], [255, 120, 136]],   // reds
     [[4, 40, 18], [8, 70, 34], [14, 108, 52], [24, 150, 74], [44, 200, 106], [130, 245, 170]],   // greens
@@ -58,7 +62,7 @@ export function startPlasma(canvas) {
     drawn = true;
     last = ts;
     const t = ts / 1000;
-    ctx.fillStyle = '#03060a';
+    ctx.fillStyle = festive ? '#03060a' : '#04080f';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const cx = cols / 2, cy = rows / 2, nb = pal.length * LEVELS, R = RAMP.length;
     for (let y = 0; y < rows; y++) {
@@ -68,7 +72,8 @@ export function startPlasma(canvas) {
         v = Math.max(0, Math.min(0.999, v * v * 1.3));
         const ci = Math.floor(v * R);
         if (ci === 0) continue;
-        const hue = festive ? Math.min(2, Math.floor(((Math.sin(x * 0.018 - y * 0.045 + t * 0.18) + Math.sin(y * 0.03 + t * 0.1)) / 4 + 0.5) * 3)) : 0;
+        const nh = pal.length;
+        const hue = nh > 1 ? Math.min(nh - 1, Math.floor(((Math.sin(x * 0.018 - y * 0.045 + t * 0.18) + Math.sin(y * 0.03 + t * 0.1)) / 4 + 0.5) * nh)) : 0;
         const b = hue * LEVELS + Math.min(LEVELS - 1, Math.floor(v * LEVELS));
         bufs[b][x] = RAMP[ci];
         used[b] = 1;
@@ -79,6 +84,15 @@ export function startPlasma(canvas) {
         ctx.fillStyle = `rgb(${r},${g},${bl})`;
         ctx.fillText(bufs[b].join(''), 0, y * chh);
         bufs[b].fill(' ');
+      }
+    }
+    if (!festive) {
+      // classic: sparse signal glyphs that blink in amber / white, like a live feed
+      for (let i = 0; i < snow.length; i += 3) {
+        const s = snow[i];
+        if (Math.sin(t * 2.2 + s.v * 140) < 0.82) continue;
+        ctx.fillStyle = i % 2 ? '#f5c518' : '#d8ecff';
+        ctx.fillText(i % 2 ? '+' : '\u00b7', Math.floor(s.x) * cw, Math.floor(s.y) * chh);
       }
     }
     if (festive) {

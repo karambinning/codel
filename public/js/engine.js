@@ -2,6 +2,7 @@
 
 export const MAX_RUNS = 6;
 export const MAX_CODE = 5000;
+export const STUDIO_MAX_CODE = 20000; // free-roam studio + gallery
 
 /** Keep output strictly printable ASCII (32..126). Anything else becomes '?'. */
 export function normChar(c) {

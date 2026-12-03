@@ -2,7 +2,7 @@
 // Every score is recomputed on the server from the submitted output; client scores are ignored.
 
 import { getPuzzle } from '../public/js/puzzles.js';
-import { renderRef, score, validGrid, countChars, MAX_RUNS, MAX_CODE } from '../public/js/engine.js';
+import { renderRef, score, validGrid, countChars, MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE } from '../public/js/engine.js';
 import { cleanText, isClean } from './moderation.js';
 
 const PLAYER_RE = /^[a-f0-9]{32}$/;
@@ -23,9 +23,9 @@ const bad = (msg, status = 400) => json({ error: msg }, status);
 
 async function body(req) {
   const len = +(req.headers.get('content-length') || 0);
-  if (len > 20000) throw new Error('too large');
+  if (len > 80000) throw new Error('too large');
   const txt = await req.text();
-  if (txt.length > 20000) throw new Error('too large');
+  if (txt.length > 80000) throw new Error('too large');
   return JSON.parse(txt || '{}');
 }
 
@@ -75,6 +75,7 @@ async function puzzleStats(db, puzzleId, player) {
 }
 
 const ART_COLS = 'id, nick, title, w, h, output, code, likes, created';
+const LIST_COLS = 'id, nick, title, w, h, output, likes, created'; // lists skip code (can be 20 KB each)
 const artOut = (r) => r && ({ ...r, output: r.output.split('\n') });
 
 async function route(req, env, url) {
@@ -127,10 +128,10 @@ async function route(req, env, url) {
     const sort = url.searchParams.get('sort') === 'top' ? 'top' : 'new';
     const before = Math.floor(+url.searchParams.get('before') || 0);
     const q = sort === 'top'
-      ? db.prepare(`SELECT ${ART_COLS} FROM art WHERE hidden = 0 AND created > ? ORDER BY likes DESC, id DESC LIMIT 24`).bind(Date.now() - 30 * 864e5)
+      ? db.prepare(`SELECT ${LIST_COLS} FROM art WHERE hidden = 0 AND created > ? ORDER BY likes DESC, id DESC LIMIT 24`).bind(Date.now() - 30 * 864e5)
       : before
-        ? db.prepare(`SELECT ${ART_COLS} FROM art WHERE hidden = 0 AND id < ? ORDER BY id DESC LIMIT 24`).bind(before)
-        : db.prepare(`SELECT ${ART_COLS} FROM art WHERE hidden = 0 ORDER BY id DESC LIMIT 24`);
+        ? db.prepare(`SELECT ${LIST_COLS} FROM art WHERE hidden = 0 AND id < ? ORDER BY id DESC LIMIT 24`).bind(before)
+        : db.prepare(`SELECT ${LIST_COLS} FROM art WHERE hidden = 0 ORDER BY id DESC LIMIT 24`);
     const rows = (await q.all()).results || [];
     return json({ items: rows.map(artOut) }, 200, { 'cache-control': 'public, max-age=15' });
   }
@@ -139,14 +140,14 @@ async function route(req, env, url) {
     const b = await body(req);
     if (!PLAYER_RE.test(b.player || '')) return bad('bad player');
     const w = Math.floor(+b.w), h = Math.floor(+b.h);
-    if (!(w >= 8 && w <= 64 && h >= 4 && h <= 32)) return bad('bad size');
+    if (!(w >= 8 && w <= 160 && h >= 4 && h <= 90)) return bad('bad size');
     if (!validGrid(b.output, w, h)) return bad('bad output');
     if (b.output.join('').trim().length < 10) return bad('Draw a little more before sharing!');
     const title = cleanText(b.title, 40);
     const nick = cleanText(b.nick, 16);
     if (!title) return bad('Add a title');
     if (!isClean(title) || (nick && !isClean(nick))) return bad('Please keep titles and names friendly.');
-    const code = String(b.code || '').slice(0, MAX_CODE);
+    const code = String(b.code || '').slice(0, STUDIO_MAX_CODE);
     const ipk = await hashIp(req, env);
     if (!(await limit(db, `art:${ipk}`, 8, 86400)) || !(await limit(db, `artp:${b.player}`, 5, 86400)))
       return bad('Daily sharing limit reached. Come back tomorrow!', 429);
