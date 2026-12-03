@@ -1,12 +1,12 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js';
-import { startPlasma } from './bg.js';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js';
-import { NEWS } from './news.js';
-import { FEATURED, featuredById } from './featured.js';
-import { music } from './music.js';
-import { weekKey, themeFor } from './weekly.js';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203c';
+import { startPlasma } from './bg.js?v=20261203c';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203c';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203c';
+import { NEWS } from './news.js?v=20261203c';
+import { FEATURED, featuredById } from './featured.js?v=20261203c';
+import { music } from './music.js?v=20261203c';
+import { weekKey, themeFor } from './weekly.js?v=20261203c';
 
 /* ================================================================== */
 /*  state                                                              */
