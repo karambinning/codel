@@ -4,6 +4,15 @@
 
 const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
 const LEVELS = 6;
+// Character sets for zen mode (first char must be a space).
+export const RAMPS = {
+  flow: RAMP,
+  blocks: ' .:░░▒▒▓▓██',
+  binary: ' ..::0101010011',
+  dots: ' .·:oO0@',
+  code: " .,;:=+*{}()[]<>/\\|#",
+  stars: ' .  ·  +  *  ✦',
+};
 
 const PALETTES = {
   // classic follows the portfolio's "signal" palette: phosphor cyan over steel blue, crisp peaks
@@ -20,6 +29,7 @@ const PALETTES = {
 
 // Classic colour themes: a bright ramp from the theme colour plus a muted second layer.
 const ramp = (r, g, b) => [.16, .3, .48, .68, .86, 1].map((k, i) => i === 5 ? [r, g, b].map((v) => Math.round(v + (255 - v) * .6)) : [r, g, b].map((v) => Math.round(v * k)));
+const ramp3 = (r, g, b) => ramp(r, g, b);
 const THEMED = {
   amber: [ramp(255, 176, 0), ramp(150, 96, 40)],
   phosphor: [ramp(51, 255, 102), ramp(40, 120, 70)],
@@ -32,6 +42,8 @@ export function startPlasma(canvas) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let cols = 0, rows = 0, cw = 0, chh = 0, dpr = 1, last = 0;
   let mx = -1, my = -1, festive = false, pal = PALETTES.classic;
+  let speed = 1, ramp = RAMP, interactive = false, clock = 0, prevTs = 0, custom = null;
+  const ripples = [];
   let bufs = [];
   const snow = [];
 
@@ -61,6 +73,10 @@ export function startPlasma(canvas) {
       const d = Math.hypot((x - mx) * 0.5, y - my);
       v += 1.6 * Math.exp(-d * d / 90) * Math.sin(t * 5 - d * 0.7);
     }
+    for (const r of ripples) { // zen mode: click to drop a ring into the field
+      const age = t - r.t, d = Math.hypot((x - r.x) * 0.5, y - r.y) - age * 14;
+      v += 2.2 * Math.exp(-d * d / 12) * Math.exp(-age * 0.6);
+    }
     return v;
   }
 
@@ -69,11 +85,13 @@ export function startPlasma(canvas) {
     if (!reduce || !drawn) requestAnimationFrame(frame);
     if (document.hidden || ts - last < 42) return;
     drawn = true;
+    clock += (prevTs ? Math.min(.2, (ts - prevTs) / 1000) : 0) * speed; prevTs = ts;
     last = ts;
-    const t = ts / 1000;
+    const t = clock;
+    while (ripples.length && t - ripples[0].t > 6) ripples.shift();
     ctx.fillStyle = festive ? '#03060a' : '#04080f';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const cx = cols / 2, cy = rows / 2, nb = pal.length * LEVELS, R = RAMP.length;
+    const cx = cols / 2, cy = rows / 2, nb = pal.length * LEVELS, R = ramp.length;
     for (let y = 0; y < rows; y++) {
       const used = new Uint8Array(nb);
       for (let x = 0; x < cols; x++) {
@@ -84,7 +102,7 @@ export function startPlasma(canvas) {
         const nh = pal.length;
         const hue = nh > 1 ? Math.min(nh - 1, Math.floor(((Math.sin(x * 0.018 - y * 0.045 + t * 0.18) + Math.sin(y * 0.03 + t * 0.1)) / 4 + 0.5) * nh)) : 0;
         const b = hue * LEVELS + Math.min(LEVELS - 1, Math.floor(v * LEVELS));
-        bufs[b][x] = RAMP[ci];
+        bufs[b][x] = ramp[ci];
         used[b] = 1;
       }
       for (let b = 0; b < nb; b++) {
@@ -118,10 +136,19 @@ export function startPlasma(canvas) {
   addEventListener('resize', resize);
   addEventListener('pointermove', (e) => { mx = (e.clientX * dpr) / cw; my = (e.clientY * dpr) / chh; }, { passive: true });
   document.addEventListener('pointerleave', () => { mx = my = -1; });
+  addEventListener('pointerdown', (e) => { if (interactive) { ripples.push({ x: (e.clientX * dpr) / cw, y: (e.clientY * dpr) / chh, t: clock }); if (ripples.length > 12) ripples.shift(); } });
   requestAnimationFrame(frame);
   return {
-    setFestive(f, theme = 'signal') {
-      const next = f ? PALETTES.festive : THEMED[theme] || PALETTES.classic;
+    /** zen mode knobs: speed (0..3), ramp name, click ripples on/off. */
+    setOptions(o = {}) {
+      if (o.speed != null) speed = Math.max(0, Math.min(3, +o.speed));
+      if (o.ramp != null) ramp = RAMPS[o.ramp] || RAMP;
+      if (o.interactive != null) interactive = !!o.interactive;
+      drawn = false; if (reduce) requestAnimationFrame(frame);
+    },
+    setFestive(f, theme = 'signal', rgb = null) {
+      if (theme === 'custom' && rgb) { const k = rgb.join(','); if (!custom || custom.k !== k) custom = { k, pal: [ramp3(...rgb), ramp3(...rgb.map((v) => Math.round(v * .45 + 40)))] }; }
+      const next = f ? PALETTES.festive : theme === 'custom' && custom ? custom.pal : THEMED[theme] || PALETTES.classic;
       if (next === pal) return;
       festive = f; pal = next; drawn = false; resize(); if (reduce) requestAnimationFrame(frame);
     },

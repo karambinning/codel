@@ -1,12 +1,12 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203d';
-import { startPlasma } from './bg.js?v=20261203d';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203d';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203d';
-import { NEWS } from './news.js?v=20261203d';
-import { FEATURED, featuredById } from './featured.js?v=20261203d';
-import { music } from './music.js?v=20261203d';
-import { weekKey, themeFor } from './weekly.js?v=20261203d';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203e';
+import { startPlasma } from './bg.js?v=20261203e';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203e';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203e';
+import { NEWS } from './news.js?v=20261203e';
+import { FEATURED, featuredById } from './featured.js?v=20261203e';
+import { music } from './music.js?v=20261203e';
+import { weekKey, themeFor } from './weekly.js?v=20261203e';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -68,13 +68,26 @@ let plasma = null;
 let cleanup = [];
 const onCleanup = (f) => cleanup.push(f);
 
-const CTHEMES = [['signal', '#00d4ff'], ['amber', '#ffb000'], ['phosphor', '#33ff66'], ['synth', '#ff4fd8'], ['mono', '#e0e4e8']];
+const CTHEMES = [['signal', '#00d4ff'], ['amber', '#ffb000'], ['phosphor', '#33ff66'], ['synth', '#ff4fd8'], ['mono', '#e0e4e8'], ['custom', null]];
+const customHex = () => (/^#[0-9a-f]{6}$/i.test(store.customColor || '') ? store.customColor : '#ff7a2f');
+const hexRgb = (hx) => [1, 3, 5].map((i) => parseInt(hx.slice(i, i + 2), 16));
+function applyCustom(on) {
+  const st = document.body.style, keys = ['--acc', '--acc2', '--frame', '--dim', '--glow'];
+  if (!on) return keys.forEach((k) => st.removeProperty(k));
+  const [r, g, b] = hexRgb(customHex()), mix = (k, base) => [r, g, b].map((v) => Math.round(v * k + base * (1 - k)));
+  st.setProperty('--acc', customHex());
+  st.setProperty('--acc2', `rgb(${mix(.55, 255)})`);
+  st.setProperty('--frame', `rgb(${mix(.8, 0)})`);
+  st.setProperty('--dim', `rgb(${mix(.28, 8)})`);
+  st.setProperty('--glow', `0 0 4px rgba(${r},${g},${b},.7), 0 0 14px rgba(${r},${g},${b},.28)`);
+}
 const ctheme = () => (CTHEMES.some(([k]) => k === store.ctheme) ? store.ctheme : 'signal');
 function setTheme(festive, inner) {
   document.body.classList.toggle('xmas', !!festive);
   document.body.dataset.ct = festive ? '' : ctheme();
+  applyCustom(!festive && ctheme() === 'custom');
   document.body.classList.toggle('inner', !!inner);
-  plasma && plasma.setFestive(!!festive, ctheme());
+  plasma && plasma.setFestive(!!festive, ctheme(), hexRgb(customHex()));
   music.setSong(festive ? 'xmas' : 'classic');
   $('meta[name="theme-color"]').setAttribute('content', festive ? '#07100a' : '#03060a');
   document.querySelectorAll('.ctheme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === ctheme())));
@@ -265,7 +278,7 @@ function streaks() {
   // a day counts if any puzzle that day was finished
   const days = new Set();
   for (const [id, p] of Object.entries(store.progress)) {
-    if (!p.done) continue;
+    if (!p.done || p.assisted) continue; // no-code (draw mode) puzzles do not build streaks
     const q = getPuzzle(id); if (q) days.add(p.day || q.date);
   }
   const sorted = [...days].sort();
@@ -386,6 +399,7 @@ const TILES = [
   { key: 'gallery', label: 'gallery', art: '▚▞▚', href: '#/gallery' },
   { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
   { key: 'learn', label: 'learn', art: '{ }', href: '#/learn', locked: true },
+  { key: 'zen', label: 'zen', art: '~≈~', href: '#/zen' },
   { key: 'help', label: 'help', art: ' ? ', action: () => openHelp() },
   { key: 'share', label: 'share', art: '<·>', action: () => doShare(`Codel: the daily ASCII code puzzle. ${location.origin}${location.pathname}`) },
 ];
@@ -422,9 +436,16 @@ const homeCls = () => `home ${new URLSearchParams(location.search).get('layout')
 function themePicker() {
   const el = h('div', { class: 'ctheme', role: 'group', 'aria-label': 'Colour theme' }, h('span', { class: 'muted', text: 'theme ' }),
     ...CTHEMES.map(([k, c]) => {
-      const b = h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === ctheme()), title: `${k} theme` }, h('span', { class: 'sw', text: '█' }), k);
-      b.querySelector('.sw').style.color = c;
-      b.addEventListener('click', () => { store.ctheme = k; save(); swapTheme(() => setTheme(false, document.body.classList.contains('inner'))); toast(`${k} theme`); });
+      const b = h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === ctheme()), title: k === 'custom' ? 'pick your own colour' : `${k} theme` }, h('span', { class: 'sw', text: '█' }), k);
+      b.querySelector('.sw').style.color = c || customHex();
+      const pick = () => { store.ctheme = k; save(); swapTheme(() => setTheme(false, document.body.classList.contains('inner'))); };
+      if (k === 'custom') {
+        // your own colour: the system colour picker, then everything (logo, buttons, background) follows it
+        const inp = h('input', { type: 'color', class: 'cpick', value: customHex(), 'aria-label': 'Custom theme colour', tabindex: '-1' });
+        inp.addEventListener('input', () => { store.customColor = inp.value; b.querySelector('.sw').style.color = inp.value; pick(); });
+        b.addEventListener('click', () => { pick(); inp.click(); });
+        b.append(inp);
+      } else b.addEventListener('click', () => { pick(); toast(`${k} theme`); });
       return b;
     }));
   return el;
@@ -550,10 +571,9 @@ function classicHome() {
       h('div', { class: 'desc', text: p.desc }),
       h('div', { class: 'meta2', text: `${p.w} x ${p.h} · ${pr?.done ? `best ${pr.best}%` : pr?.runs?.length ? `${pr.runs.length}/${MAX_RUNS} runs` : 'unplayed'}` }),
       h('span', { class: `abtn ${pr?.done ? '' : 'pri'}`, 'aria-hidden': 'true' }, h('span', { class: 'bb', text: '[ ' }), h('span', { class: 'bl', text: label }), h('span', { class: 'bb', text: ' ]' })));
-    // the whole card is the link: click anywhere on it to play
-    const card = h('a', { class: 'dcard', href: `#/play/${id}`, 'aria-label': `${label} ${p.tier}: ${p.title}` },
-      h('div', { class: 'dhead' }, h('span', { class: 'dn', text: `${i + 1}/3` }), h('b', { text: p.title }), h('span', { class: 'dr', text: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier })),
-      h('div', { class: 'dbody' }, art, info));
+    // the whole terminal window is the link: click anywhere on it to play
+    const card = win(`${i + 1}/3 ${p.title}`, [art, info], { cls: 'daily dlink', right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier, tag: 'a' });
+    card.href = `#/play/${id}`; card.setAttribute('aria-label', `${label} ${p.tier}: ${p.title}`);
     cards.append(card);
     requestAnimationFrame(() => fitInto(art, gridEl(renderRef(p), { cls: 'target', tint: true }), p.w, p.h, { max: 12 }));
   });
@@ -670,7 +690,8 @@ function playView(id) {
   const resBtn = btn('RESULTS', () => showResult(), {});
   const hintBtn = btn('hint', () => { log(`hint: ${p.hint || 'Look at which cells are inked. Find the rule.'}`, 'you'); }, {});
   const resetBtn = btn('reset', () => { ed.set(starter(p)); pr.code = ed.ta.value; save(); toast('code reset to the starter'); }, {});
-  const actions = h('div', { class: 'actions' }, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, h('span', { style: null }), charsEl);
+  const drawBtn = btn('no code? draw it', () => enterDraw(true), { title: 'For learning: paint the picture by hand. It will not count on the leaderboard or your streak.' });
+  const actions = h('div', { class: 'actions' }, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, drawBtn, h('span', { style: null }), charsEl);
   const edWin = win('DRAW.JS', [ed.box, ed.syms, actions], { cls: 'flex', right: '⌘/ctrl + enter = run' });
 
   // --- stdout
@@ -702,6 +723,56 @@ function playView(id) {
   log(finished() ? `already finished: best ${pr.best}%. runs now are practice.` : `${MAX_RUNS} runs. your best run is your score.`);
   if (!pr.runs.length && !finished() && matchMedia('(min-width: 761px)').matches) setTimeout(() => { ed.ta.focus(); const i = ed.ta.value.indexOf("return ' '"); if (i > 0) ed.ta.setSelectionRange(i + 7, i + 10); }, 60);
 
+  /* ----- no-code mode: paint YOURS by hand. Great for learning, but it is off the leaderboard. ----- */
+  let drawing = false;
+  function enterDraw(ask) {
+    if (ask && !pr.assisted && !confirm('No-code mode: paint the picture by hand, cell by cell, and see how it is built.\n\nThis puzzle will NOT count on the leaderboard or your streak. Continue?')) return;
+    pr.assisted = true; pr.drawMode = true; pr.paint ||= (pr.bestRows || blank).slice(); save();
+    drawing = true;
+    const glyphs = [...new Set(target.join('').replace(/ /g, ''))];
+    let cur = glyphs[0] || '#';
+    const pal = h('div', { class: 'dpal', role: 'group', 'aria-label': 'Character to paint' }, ...[...glyphs, ' '].map((c) => {
+      const b = h('button', { type: 'button', 'aria-pressed': String(c === cur), title: c === ' ' ? 'eraser' : `paint ${c}` }, c === ' ' ? 'erase' : c);
+      b.addEventListener('click', () => { cur = c; pal.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+      return b;
+    }));
+    const codeView = h('pre', { class: 'dsrc hidden', text: p.src });
+    const learn = btn('show me the code', () => { codeView.classList.toggle('hidden'); learn.querySelector('.bl').textContent = codeView.classList.contains('hidden') ? 'show me the code' : 'hide the code'; });
+    const panel = win('DRAW MODE', [
+      h('p', { class: 'small', text: 'click or drag on YOURS to paint. pick a character:' }), pal,
+      h('div', { class: 'row' }, btn('clear', () => { pr.paint = blank.slice(); paint(); save(); }), learn, btn('back to code', () => { pr.drawMode = false; save(); location.reload(); })),
+      h('p', { class: 'muted small', text: 'no code needed. your score here is just for you: it is not on the leaderboard or your streak.' }), codeView,
+    ], { cls: 'flex', right: 'not ranked' });
+    right.replaceChildren(panel, stdWin);
+    log('no-code mode: paint the picture. not ranked.', 'you');
+    const paint = () => {
+      setY && setY(gridEl(pr.paint, { marks: diff(target, pr.paint) }));
+      const pct = score(target, pr.paint);
+      paintScore(pct, false);
+      if (pct > pr.best) { pr.best = pct; pr.bestRows = pr.paint.slice(); }
+      if (pct === 100 && !pr.done) { pr.done = true; pr.day = today(); save(); refresh(); log('painted it! 100% (no-code mode, not ranked)', 'ok'); toast('painted it!'); }
+      tierTxt.textContent = `${tierName(pct, festive)} · draw mode`;
+    };
+    const cellAt = (e) => {
+      const g = yBox.querySelector('pre.grid'); if (!g) return null;
+      const r = g.getBoundingClientRect(), x = Math.floor(((e.clientX - r.left) / r.width) * p.w), y = Math.floor(((e.clientY - r.top) / r.height) * p.h);
+      return x >= 0 && y >= 0 && x < p.w && y < p.h ? [x, y] : null;
+    };
+    let down = false;
+    const put = (e) => {
+      const c = cellAt(e); if (!c) return;
+      const [x, y] = c, row = pr.paint[y];
+      if (row[x] === cur) return;
+      pr.paint[y] = row.slice(0, x) + cur + row.slice(x + 1); paint();
+    };
+    yBox.classList.add('paintable');
+    yBox.addEventListener('pointerdown', (e) => { down = true; yBox.setPointerCapture(e.pointerId); put(e); e.preventDefault(); });
+    yBox.addEventListener('pointermove', (e) => { if (down) put(e); });
+    yBox.addEventListener('pointerup', () => { down = false; save(); });
+    requestAnimationFrame(paint);
+  }
+  if (pr.drawMode) requestAnimationFrame(() => requestAnimationFrame(() => enterDraw(false)));
+
   let busy = false;
   async function run() {
     if (busy) return;
@@ -715,7 +786,7 @@ function playView(id) {
     if (!r.ok) log(`error: ${r.error}`, 'err');
     const rows = (r.rows && r.rows.length === p.h) ? r.rows : blank;
     const pct = score(target, rows);
-    const practice = finished();
+    const practice = finished() || pr.assisted;
     if (!practice) {
       pr.runs.push(pct);
       if (pct >= pr.best || !pr.bestRows) { pr.best = Math.max(pr.best, pct); pr.bestRows = rows; pr.bestCode = code; }
@@ -735,6 +806,7 @@ function playView(id) {
   }
 
   async function finish(ask) {
+    if (pr.assisted) { pr.done = true; pr.day = today(); save(); refresh(); return toast('saved (no-code mode: not ranked)'); }
     if (finished()) return showResult();
     if (ask && !confirm(`Lock in your best run (${pr.best}%)? You won't be able to improve it.`)) return;
     pr.done = true; pr.day = today(); pr.chars = pr.best === 100 ? countChars(pr.bestCode || '') : 0;
@@ -987,8 +1059,8 @@ function studioView() {
   const apiBtn = btn('api', () => showApi());
   const edWin = win('STUDIO.JS', [ed.box, ed.syms, h('div', { class: 'actions' }, runBtn, stopBtn, exSel, sizeSel, apiBtn)], { cls: 'flex', right: 'games · animation · anything' });
   const [wTheme] = themeFor(weekKey(today()));
-  const enter = h('input', { type: 'checkbox', 'aria-label': `Enter this week's challenge: ${wTheme}` });
-  const enterLbl = h('label', { class: 'wkenter small', title: 'Entries show in the gallery under "this week". Most liked wins.' }, enter, ` enter this week's challenge: `, h('b', { class: 'acc3', text: wTheme }));
+  const enter = h('input', { type: 'checkbox', class: 'vh', 'aria-label': `Enter this week's challenge: ${wTheme}` });
+  const enterLbl = h('label', { class: 'wkenter small', title: 'Entries show in the gallery under "this week". Most liked wins.' }, enter, h('span', { class: 'tick', 'aria-hidden': 'true' }), ` enter this week's challenge: `, h('b', { class: 'acc3', text: wTheme }));
   const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), enterLbl, out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'public gallery' });
   const cBox = h('div', { class: 'livebox' }, live.el);
   const cWin = win('CANVAS', cBox, { right: `${size[0]}x${size[1]}`, foot: 'click to focus · keys, mouse, touch' });
@@ -1136,6 +1208,41 @@ function statsView() {
   });
 }
 
+/* ---------- zen mode: just the background, to watch and play with ---------- */
+function zenView() {
+  const festive = seasonal() && store.zenTheme !== 'classic';
+  setTheme(store.zenTheme === 'xmas' || (festive && !store.zenTheme), false); setNav('', 'zen'); setStatus('zen · click the background · esc to leave');
+  const z = (store.zen ||= { speed: 1, ramp: 'flow' });
+  document.body.classList.add('zen');
+  plasma.setOptions({ speed: z.speed, ramp: z.ramp, interactive: true });
+  const speed = h('input', { type: 'range', min: 0, max: 300, value: Math.round(z.speed * 100), 'aria-label': 'Speed' });
+  speed.addEventListener('input', () => { z.speed = speed.value / 100; plasma.setOptions({ speed: z.speed }); save(); });
+  const chars = h('div', { class: 'zchips' }, ...['flow', 'blocks', 'binary', 'dots', 'code', 'stars'].map((k) => {
+    const b = h('button', { type: 'button', 'aria-pressed': String(z.ramp === k), text: k });
+    b.addEventListener('click', () => { z.ramp = k; plasma.setOptions({ ramp: k }); save(); chars.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+    return b;
+  }));
+  const looks = h('div', { class: 'zchips' }, ...[['xmas', 'christmas'], ...CTHEMES.map(([k]) => [k, k])].map(([k, label]) => {
+    const b = h('button', { type: 'button', text: label });
+    b.addEventListener('click', () => { store.zenTheme = k === 'xmas' ? 'xmas' : 'classic'; if (k !== 'xmas') store.ctheme = k; save(); setTheme(k === 'xmas', false); });
+    return b;
+  }));
+  const panel = h('div', { class: 'zenpanel' }, win('ZEN', [
+    h('div', { class: 'zrow' }, h('span', { class: 'muted', text: 'look  ' }), looks),
+    h('div', { class: 'zrow' }, h('span', { class: 'muted', text: 'chars ' }), chars),
+    h('div', { class: 'zrow' }, h('span', { class: 'muted', text: 'speed ' }), speed),
+    h('div', { class: 'zrow muted small', text: 'move the mouse to stir it · click to drop ripples · esc or z to leave' }),
+    h('div', { class: 'row' }, btn('leave zen', null, { href: '#/', primary: true }), btn('hide panel', () => panel.classList.add('gone'))),
+  ], { cls: 'solid', right: 'just vibes' }));
+  main.replaceChildren(panel);
+  // the panel fades away when you stop moving, comes back when you move
+  let idle = 0;
+  const wake = () => { panel.classList.remove('idle', 'gone'); clearTimeout(idle); idle = setTimeout(() => panel.classList.add('idle'), 3000); };
+  const esc = (e) => { if ((e.key === 'Escape' || e.key === 'z') && !e.target.closest?.('input')) { e.preventDefault(); location.hash = '#/'; } };
+  addEventListener('pointermove', wake); addEventListener('keydown', esc); wake();
+  onCleanup(() => { removeEventListener('pointermove', wake); removeEventListener('keydown', esc); clearTimeout(idle); document.body.classList.remove('zen'); plasma.setOptions({ speed: 1, ramp: 'flow', interactive: false }); });
+}
+
 /* ---------- challenge links: #/c/<puzzle>/<pct>/<runs>/<nick> ---------- */
 function challengeView(id, pct, runs, nick) {
   const p = getPuzzle(id);
@@ -1185,6 +1292,7 @@ function route() {
   else if (a === 'stats') statsView();
   else if (a === 'c' && b) challengeView(b, c, d, e || '');
   else if (a === 'learn') learnView();
+  else if (a === 'zen') zenView();
   else notFound();
   main.scrollTop = 0;
 }
@@ -1193,7 +1301,7 @@ addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
-  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn' }[e.key];
+  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn', z: '#/zen' }[e.key];
   if (go) { location.hash = go; e.preventDefault(); }
   else if (e.key === '?') { openHelp(); e.preventDefault(); }
   else if (e.key === 'm' || e.key === 'M') { toggleMusic(); e.preventDefault(); }
@@ -1213,7 +1321,7 @@ function toggleMusic() {
 
 /** Run a screen change with a short cross-fade (View Transitions where supported, CSS fade elsewhere). */
 function swapTheme(fn) {
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(fn);
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const t = document.startViewTransition(fn); t.ready.catch(() => {}); t.finished.catch(() => {}); }
   else fn();
 }
 
@@ -1259,6 +1367,17 @@ function openHelp() {
   });
   $('#resDlg').addEventListener('click', (e) => { if (e.target.id === 'resDlg') e.target.close(); });
   addEventListener('hashchange', () => swapTheme(route));
+  // New day (midnight, or waking a laptop the next morning): reload the home screens so new puzzles and doors appear.
+  // In a puzzle or the studio we only tell the player, so nobody loses what they are typing.
+  let day = today();
+  const dayCheck = () => {
+    const d = today(); if (d === day) return; day = d;
+    const a = location.hash.replace(/^#\/?/, '').split('/')[0];
+    if (!a || a === 'advent' || a === 'classic' || a === 'stats' || a === 'zen') swapTheme(route);
+    toast(seasonal() ? 'a new door is open!' : 'new puzzles are out!');
+  };
+  setInterval(dayCheck, 15e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) dayCheck(); });
   await boot();
   route();
   if (!store.seenHelp) setTimeout(openHelp, 400);
