@@ -243,6 +243,19 @@ async function route(req, env, url) {
     return json({ id: r.id });
   }
 
+  if (path === '/api/feedback' && method === 'POST') {
+    const b = await body(req);
+    if (!PLAYER_RE.test(b.player || '')) return bad('bad player');
+    const text = String(b.text || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 2000);
+    if (text.length < 3) return bad('Write a little more first.');
+    const kind = ['idea', 'bug', 'love', 'other'].includes(b.kind) ? b.kind : 'other';
+    const ipk = await hashIp(req, env);
+    if (!(await limit(db, `fb:${ipk}`, 10, 86400))) return bad('Thanks! That is plenty for today.', 429);
+    await db.prepare('INSERT INTO feedback (player, kind, text, contact, page, ip, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(b.player, kind, text, cleanText(b.contact, 80), cleanText(b.page, 60), ipk, Date.now()).run();
+    return json({ ok: true });
+  }
+
   let m = /^\/api\/gallery\/(\d+)$/.exec(path);
   if (m && method === 'GET') {
     const r = await db.prepare(`SELECT ${ART_COLS} FROM art WHERE id = ? AND hidden = 0`).bind(+m[1]).first();
@@ -288,6 +301,10 @@ async function route(req, env, url) {
       const rows = (await db.prepare(
         "SELECT a.id, a.title, a.nick, a.output, a.reports, a.hidden, GROUP_CONCAT(r.reason, ' | ') AS reasons FROM art a JOIN reports r ON r.art = a.id GROUP BY a.id ORDER BY a.reports DESC LIMIT 100"
       ).all()).results || [];
+      return json({ items: rows });
+    }
+    if (path === '/api/admin/feedback' && method === 'GET') {
+      const rows = (await db.prepare('SELECT id, kind, text, contact, page, created FROM feedback ORDER BY id DESC LIMIT 200').all()).results || [];
       return json({ items: rows });
     }
     m = /^\/api\/admin\/art\/(\d+)\/(hide|show|delete)$/.exec(path);

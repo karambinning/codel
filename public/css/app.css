@@ -465,14 +465,50 @@ body[data-ct="mono"] { --frame: #8a949c; --acc: #f0f2f4; --acc2: #b8c4cc; --dim:
 .ctheme .cpick { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .ctheme button { position: relative; }
 
-/* zen mode: only the background, a small panel that fades when idle */
-body.zen .bar { opacity: .15; transition: opacity .4s; } body.zen .bar:hover { opacity: 1; }
-body.zen #scan { opacity: .4; }
-.zenpanel { margin-top: auto; align-self: center; width: min(560px, 96vw); transition: opacity .6s, transform .6s; }
-.zenpanel.idle { opacity: 0; transform: translateY(14px); pointer-events: none; }
+/* zen studio: the background is the canvas, a side panel fades while you play */
+body.zen .bar { opacity: .25; transition: opacity .4s; } body.zen .bar:hover { opacity: 1; }
+body.zen #scan { opacity: .3; }
+.zenpanel { position: fixed; left: 14px; top: 58px; bottom: 34px; width: min(400px, 94vw); z-index: 5; display: flex; flex-direction: column; transition: opacity .6s, transform .6s; }
+.zenpanel > .win { display: flex; flex-direction: column; max-height: 100%; }
+.zenpanel .win-body { overflow-y: auto; min-height: 0; }
+.zenpanel.idle { opacity: 0; transform: translateX(-16px); }
+.zenpanel.idle:hover { opacity: 1; transform: none; }
 .zenpanel.gone { display: none; }
-.zrow { display: flex; align-items: center; gap: 1ch; margin: 3px 0; flex-wrap: wrap; }
-.zrow input[type=range] { flex: 1; accent-color: var(--acc); }
+.zshow { position: fixed; left: 14px; bottom: 34px; z-index: 5; display: none; background: var(--bg); }
+.zshow.on { display: inline-flex; }
+.ztabs { display: flex; flex-wrap: wrap; gap: 0 1ch; margin-bottom: 6px; border-bottom: 1px dashed var(--frame); padding-bottom: 4px; }
+.ztabs button { background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; padding: 1px 4px; }
+.ztabs button::before { content: "["; opacity: 0; } .ztabs button::after { content: "]"; opacity: 0; }
+.ztabs button[aria-selected="true"] { color: var(--acc); text-shadow: 0 0 6px var(--acc); }
+.ztabs button[aria-selected="true"]::before, .ztabs button[aria-selected="true"]::after { opacity: 1; }
+.ztabs button:hover { color: var(--text); }
+.zrow { display: flex; align-items: center; gap: 1ch; margin: 5px 0; flex-wrap: wrap; }
+.zlab { color: var(--muted); width: 9ch; flex: none; }
+.zrow .zchips { flex: 1; }
+.zslide { display: flex; align-items: center; gap: 1ch; flex: 1; }
+.zslide input { flex: 1; accent-color: var(--acc); min-width: 80px; }
+.zval { color: var(--acc2); min-width: 6ch; text-align: right; }
+.zin { flex: 1; min-width: 0; background: transparent; color: var(--text); border: 1px solid var(--frame); font: inherit; padding: 2px 6px; }
+.zin:focus { outline: none; border-color: var(--acc); }
+select.zin option { background: var(--bg); }
+.zcol { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; position: relative; }
+.zcol input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.zsw { display: inline-block; width: 2ch; height: 1em; border: 1px solid var(--frame); }
+.zcol:hover .zsw, .zcol:focus-within .zsw { border-color: var(--acc); }
+.zdot { letter-spacing: -1px; }
+.zrand { color: var(--acc3) !important; }
+.zsaved { margin: 2px 0 6px 10ch; max-height: 140px; overflow-y: auto; }
+.zsrow { display: flex; align-items: center; gap: 2px; }
+.zsrow button { background: none; border: 0; font: inherit; cursor: pointer; padding: 0 4px; color: var(--text); }
+.zsrow .zload { flex: 1; text-align: left; } .zsrow .zload:hover { color: var(--acc); }
+.zsrow .zdel { color: var(--muted); } .zsrow .zdel:hover { color: #ff5a6a; }
+.zhow { margin-top: 6px; } .zhow summary { cursor: pointer; color: var(--acc2); } .zhow div div { margin: 3px 0; }
+.ztick { cursor: pointer; }
+.zcode { width: 100%; resize: vertical; color: var(--acc3); line-height: 1.4; }
+.zerr { color: var(--acc3); min-height: 1.3em; margin: 2px 0 4px; } .zerr.bad { color: #ff5a6a; }
+.zref { margin: 4px 0 0; color: var(--muted); white-space: pre-wrap; }
+.zfoot { margin-top: 8px; }
+@media (max-width: 700px) { .zenpanel { top: auto; left: 3vw; bottom: 30px; max-height: 52vh; } }
 .zchips { display: flex; flex-wrap: wrap; gap: 2px 1ch; }
 .zchips button, .dpal button { background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; padding: 1px 4px; }
 .zchips button:hover, .dpal button:hover { color: var(--text); }
@@ -483,3 +519,6 @@ body.zen #scan { opacity: .4; }
 .dpal button { border: 1px solid var(--dim); min-width: 3ch; font-size: 15px; }
 .paintable { cursor: crosshair; touch-action: none; }
 .dsrc { font-size: 11px; white-space: pre-wrap; color: var(--acc2); background: rgba(0, 0, 0, .35); padding: 6px; margin: 6px 0 0; max-height: 40vh; overflow: auto; }
+.fbtext { width: 100%; resize: vertical; margin: 8px 0 6px; display: block; }
+#fbBody .zin { display: block; width: 100%; margin-bottom: 6px; }
+#fbBody .zchips { margin: 6px 0; }

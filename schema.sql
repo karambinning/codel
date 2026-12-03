@@ -67,3 +67,16 @@ CREATE TABLE IF NOT EXISTS players (
 );
 CREATE INDEX IF NOT EXISTS players_streak ON players (last_day, streak);
 CREATE INDEX IF NOT EXISTS players_perfect ON players (perfect);
+
+-- Player feedback: ideas, bugs, requests. Read with GET /api/admin/feedback (x-admin-key).
+CREATE TABLE IF NOT EXISTS feedback (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  player  TEXT    NOT NULL,
+  kind    TEXT    NOT NULL DEFAULT 'idea',
+  text    TEXT    NOT NULL,
+  contact TEXT    NOT NULL DEFAULT '',
+  page    TEXT    NOT NULL DEFAULT '',
+  ip      TEXT    NOT NULL DEFAULT '',
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_created ON feedback (created);

@@ -1,12 +1,12 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203e';
-import { startPlasma } from './bg.js?v=20261203e';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203e';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203e';
-import { NEWS } from './news.js?v=20261203e';
-import { FEATURED, featuredById } from './featured.js?v=20261203e';
-import { music } from './music.js?v=20261203e';
-import { weekKey, themeFor } from './weekly.js?v=20261203e';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203h';
+import { startPlasma, compileFormula } from './bg.js?v=20261203h';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203h';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203h';
+import { NEWS } from './news.js?v=20261203h';
+import { FEATURED, featuredById } from './featured.js?v=20261203h';
+import { music } from './music.js?v=20261203h';
+import { weekKey, themeFor } from './weekly.js?v=20261203h';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -1208,39 +1208,247 @@ function statsView() {
   });
 }
 
-/* ---------- zen mode: just the background, to watch and play with ---------- */
-function zenView() {
-  const festive = seasonal() && store.zenTheme !== 'classic';
-  setTheme(store.zenTheme === 'xmas' || (festive && !store.zenTheme), false); setNav('', 'zen'); setStatus('zen · click the background · esc to leave');
-  const z = (store.zen ||= { speed: 1, ramp: 'flow' });
+/* ---------- zen: an ASCII art studio for the background. make it, save it, set it as wallpaper ---------- */
+const ZMODES = ['flow', 'rings', 'vortex', 'waves', 'rain', 'tunnel', 'clouds', 'grid', 'code'];
+const ZCODE = [
+  ['ripple', 'sin(d*14 - t*3)*.5 + .5'],
+  ['spiral', 'fract(a/TAU*3 + d*2 - t*.3)'],
+  ['checker', '(floor(u*6 + t) + floor(v*6)) % 2 == 0 ? .8 : .15'],
+  ['plasma', 'sin(u*5 + t) + sin(v*7 - t) + sin(d*9 - t*2) > 0 ? .9 : .3'],
+  ['clouds', 'noise(u*3 + t*.3, v*3)'],
+  ['orbit', 'exp(-md*md*20) + .3*sin(d*20 - t*4)*exp(-d*2)'],
+  ['heart', 'pow(u*u + v*v - .3, 3) - u*u*v*v*v*1.2 < 0 ? .95 : .1*sin(d*20-t*2)+.1'],
+  ['scan', 'fract(y*.05 - t*.5) * (.5 + .5*sin(x*.2))'],
+];
+const ZCHARS = {
+  flow: " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+  blocks: '.:░░▒▒▓▓██', binary: '..::0101010011', dots: '.·:oO0@', code: '.,;:=+*{}()[]<>/|#',
+  stars: '.·+*✦', lines: '.-~=≈≡', hearts: '.·:♡♥',
+};
+const ZLOOKS = {
+  signal: { mode: 'flow', c1: '#00d4ff', c2: '#3e628c', bg: '#04080f', chars: ZCHARS.flow },
+  festive: { mode: 'flow', c1: '#f03048', c2: '#2cc86a', bg: '#03060a', chars: ZCHARS.flow, snow: true },
+  matrix: { mode: 'rain', c1: '#33ff66', c2: '#1d7a3c', bg: '#010402', chars: ZCHARS.binary },
+  sunset: { mode: 'waves', c1: '#ff7a3c', c2: '#ff4fd8', bg: '#120612', chars: ZCHARS.lines },
+  'deep sea': { mode: 'clouds', c1: '#2fa8ff', c2: '#1de0c0', bg: '#020814', chars: ZCHARS.dots },
+  hyperspace: { mode: 'tunnel', c1: '#e0e4e8', c2: '#7a50ff', bg: '#000000', chars: ZCHARS.stars },
+  kaleido: { mode: 'vortex', c1: '#ffb000', c2: '#ff4fd8', bg: '#07040c', chars: ZCHARS.code, mirror: 6 },
+  ripples: { mode: 'rings', c1: '#9fe8ff', c2: '#4060ff', bg: '#03040c', chars: ZCHARS.blocks },
+};
+const ZBASE = { expr: 'sin(d*14 - t*3)*.5 + .5', mode: 'flow', c1: '#00d4ff', c2: '#3e628c', bg: '#04080f', chars: ZCHARS.flow, text: '', mirror: 0, scale: 1, contrast: 1, speed: 1, drift: 1, size: 11, snow: false, fade: false, brush: 'stir', brushSize: 3 };
+const isHex = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
+const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
+/** Clean a design that came from storage or a share link. */
+function zclean(c = {}) {
+  const z = { ...ZBASE };
+  if (ZMODES.includes(c.mode)) z.mode = c.mode;
+  for (const k of ['c1', 'c2', 'bg']) if (isHex(c[k])) z[k] = c[k];
+  if (typeof c.chars === 'string' && c.chars.replace(/\s/g, '')) z.chars = [...c.chars.replace(/\s/g, '')].slice(0, 40).join('');
+  if (typeof c.text === 'string') z.text = c.text.slice(0, 24);
+  if (typeof c.expr === 'string' && c.expr.trim()) z.expr = c.expr.slice(0, 400);
+  z.mirror = [0, 2, 4, 6, 8].includes(+c.mirror) ? +c.mirror : 0;
+  z.scale = clampN(c.scale, 0.3, 4, 1); z.contrast = clampN(c.contrast, 0.4, 2.5, 1);
+  z.speed = clampN(c.speed, 0, 3, 1); z.drift = clampN(c.drift, 0, 4, 1); z.size = Math.round(clampN(c.size, 6, 28, 11));
+  z.snow = !!c.snow; z.fade = !!c.fade;
+  z.brush = ['stir', 'ripple', 'paint', 'erase', 'repel'].includes(c.brush) ? c.brush : 'stir';
+  z.brushSize = Math.round(clampN(c.brushSize, 1, 12, 3));
+  return z;
+}
+const b64e = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = (s) => { try { return JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
+function download(blob, name) {
+  const u = URL.createObjectURL(blob), a = h('a', { href: u, download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+
+function zenView(shared) {
+  setTheme(false, false); setNav('zen', 'zen'); setStatus('zen · make your own background · h hides the panel · esc leaves');
+  const fromLink = shared && b64d(shared);
+  let z = zclean(fromLink || store.zenCfg || (seasonal() ? { ...ZLOOKS.festive } : ZLOOKS.signal));
+  store.zenSaved ||= [];
   document.body.classList.add('zen');
-  plasma.setOptions({ speed: z.speed, ramp: z.ramp, interactive: true });
-  const speed = h('input', { type: 'range', min: 0, max: 300, value: Math.round(z.speed * 100), 'aria-label': 'Speed' });
-  speed.addEventListener('input', () => { z.speed = speed.value / 100; plasma.setOptions({ speed: z.speed }); save(); });
-  const chars = h('div', { class: 'zchips' }, ...['flow', 'blocks', 'binary', 'dots', 'code', 'stars'].map((k) => {
-    const b = h('button', { type: 'button', 'aria-pressed': String(z.ramp === k), text: k });
-    b.addEventListener('click', () => { z.ramp = k; plasma.setOptions({ ramp: k }); save(); chars.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+  const apply = () => { store.zenCfg = z; save(); plasma.setZen(z); sync(); };
+  const set = (k, v) => { z = { ...z, [k]: v }; apply(); };
+  const syncs = [];
+  const sync = () => syncs.forEach((f) => f());
+
+  // small building blocks, all in the ASCII look
+  const chips = (key, opts, label = (o) => o) => {
+    const box = h('div', { class: 'zchips' }, ...opts.map((o) => {
+      const b = h('button', { type: 'button', text: label(o), onclick: () => set(key, o) });
+      syncs.push(() => b.setAttribute('aria-pressed', String(z[key] === o)));
+      return b;
+    }));
+    return box;
+  };
+  const slider = (key, lo, hi, step, fmt) => {
+    const out = h('span', { class: 'zval' });
+    const r = h('input', { type: 'range', min: lo, max: hi, step, 'aria-label': key, oninput: () => set(key, +r.value) });
+    syncs.push(() => { if (document.activeElement !== r) r.value = z[key]; out.textContent = fmt(z[key]); });
+    return h('span', { class: 'zslide' }, r, out);
+  };
+  const tick = (key, label) => {
+    const i = h('input', { type: 'checkbox', class: 'vh', onchange: () => set(key, i.checked) });
+    syncs.push(() => { i.checked = !!z[key]; });
+    return h('label', { class: 'wkenter ztick' }, i, h('span', { class: 'tick' }), ' ' + label);
+  };
+  const colour = (key, label) => {
+    const i = h('input', { type: 'color', 'aria-label': label, oninput: () => set(key, i.value) });
+    const sw = h('span', { class: 'zsw' });
+    syncs.push(() => { i.value = z[key]; sw.style.background = z[key]; });
+    return h('label', { class: 'zcol' }, i, sw, h('span', { text: label }));
+  };
+  const row = (label, ...kids) => h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: label }), ...kids);
+
+  // ---- tabs ----
+  const pattern = h('div', {},
+    row('looks', h('div', { class: 'zchips' }, ...Object.entries(ZLOOKS).map(([n, L]) => h('button', { type: 'button', text: n, onclick: () => { z = zclean({ ...z, mirror: 0, snow: false, ...L }); apply(); } })),
+      h('button', { type: 'button', class: 'zrand', text: '? surprise me', onclick: () => surprise() }))),
+    row('pattern', chips('mode', ZMODES)),
+    row('mirror', chips('mirror', [0, 2, 4, 6, 8], (m) => (m ? `${m}×` : 'off'))),
+    row('zoom', slider('scale', 0.3, 4, 0.05, (v) => `${v.toFixed(2)}×`)),
+    row('speed', slider('speed', 0, 3, 0.05, (v) => (v ? `${v.toFixed(2)}×` : 'still'))),
+    row('contrast', slider('contrast', 0.4, 2.5, 0.05, (v) => v.toFixed(2))),
+    row('extras', tick('snow', 'snow')));
+  const colours = h('div', {},
+    row('colours', colour('c1', 'main'), colour('c2', 'second'), colour('bg', 'background')),
+    row('blend', slider('drift', 0, 4, 0.1, (v) => (v ? `${v.toFixed(1)}` : 'fixed'))),
+    row('quick', h('div', { class: 'zchips' }, ...[['ice', '#9fe8ff', '#4060ff'], ['fire', '#ffb000', '#ff3020'], ['candy', '#ff4fd8', '#7a50ff'], ['forest', '#33ff66', '#e0c040'], ['mono', '#e0e4e8', '#5a646e'], ['xmas', '#f03048', '#2cc86a']].map(([n, a, b]) =>
+      h('button', { type: 'button', onclick: () => { z = { ...z, c1: a, c2: b }; apply(); } }, h('span', { class: 'zdot', style: `color:${a}`, text: '█' }), h('span', { class: 'zdot', style: `color:${b}`, text: '█' }), ' ' + n)))));
+  const charsIn = h('input', { class: 'zin', maxlength: 40, placeholder: 'type your own: e.g. your name', 'aria-label': 'Your own characters', oninput: () => charsIn.value.trim() && set('chars', charsIn.value) });
+  const wordIn = h('input', { class: 'zin', maxlength: 24, placeholder: 'a word or name, drawn in big', 'aria-label': 'Big word', oninput: () => set('text', wordIn.value) });
+  syncs.push(() => { if (document.activeElement !== charsIn) charsIn.value = z.chars; if (document.activeElement !== wordIn) wordIn.value = z.text; });
+  const type = h('div', {},
+    row('sets', h('div', { class: 'zchips' }, ...Object.entries(ZCHARS).map(([n, c]) => { const b = h('button', { type: 'button', text: n, onclick: () => set('chars', c) }); syncs.push(() => b.setAttribute('aria-pressed', String(z.chars === c))); return b; }))),
+    row('yours', charsIn),
+    row('word', wordIn),
+    row('size', slider('size', 6, 28, 1, (v) => `${v}px`)),
+    h('div', { class: 'zrow muted small', text: 'characters go from faint to bright: put light ones first ( . : ) and heavy ones last ( # @ ).' }));
+  const draw = h('div', {},
+    row('brush', chips('brush', ['stir', 'ripple', 'paint', 'erase', 'repel'])),
+    row('width', slider('brushSize', 1, 12, 1, (v) => String(v))),
+    row('ink', tick('fade', 'fades away slowly'), btn('clear drawing', () => { plasma.clearInk(); toast('drawing cleared'); })),
+    h('div', { class: 'zrow muted small', text: 'stir: move the mouse. ripple: click. paint: hold and drag to draw glowing strokes into the pattern and they are saved into your wallpaper too.' }));
+
+  // ---- code: write the pattern yourself ----
+  const codeIn = h('textarea', { class: 'zin zcode', rows: 3, maxlength: 400, spellcheck: 'false', 'aria-label': 'Your formula' });
+  const codeErr = h('div', { class: 'zerr small' });
+  let codeT = 0;
+  codeIn.addEventListener('input', () => {
+    clearTimeout(codeT);
+    codeT = setTimeout(() => {
+      const r = compileFormula(codeIn.value);
+      codeErr.textContent = r.error ? `error: ${r.error}` : 'ok: running';
+      codeErr.classList.toggle('bad', !!r.error);
+      if (!r.error) { z = { ...z, mode: 'code', expr: codeIn.value }; apply(); }
+    }, 250);
+  });
+  syncs.push(() => { if (document.activeElement !== codeIn) codeIn.value = z.expr; });
+  const code = h('div', {},
+    h('div', { class: 'zrow muted small', text: 'write your own pattern. give a number: 0 is empty, 1 is the brightest character. it runs for every character, every frame.' }),
+    h('div', { class: 'zrow' }, h('span', { class: 'acc', text: 'f(u, v, t) =' })),
+    codeIn, codeErr,
+    row('examples', h('div', { class: 'zchips' }, ...ZCODE.map(([n, e]) => h('button', { type: 'button', text: n, onclick: () => { z = { ...z, mode: 'code', expr: e }; apply(); codeErr.textContent = 'ok: running'; codeErr.classList.remove('bad'); } })))),
+    h('details', { class: 'zhow', open: true }, h('summary', { text: 'what can I use?' }),
+      h('pre', { class: 'small zref', text:
+`u, v   position from the centre (v goes up)
+x, y   character column and row
+d, a   distance from centre, angle
+t      time in seconds
+mx, my, md   mouse position, distance to mouse
+sin cos tan abs sqrt pow exp log min max
+floor ceil round fract mix clamp sign
+noise(p,q) smooth noise   rnd(p,q) random
+PI TAU   + - * / % ** < > == ? : && ||` })));
+
+  // ---- save, share, wallpaper ----
+  const nameIn = h('input', { class: 'zin', maxlength: 24, placeholder: 'name this design', 'aria-label': 'Design name' });
+  const list = h('div', { class: 'zsaved' });
+  const renderList = () => list.replaceChildren(...(store.zenSaved.length ? store.zenSaved.map((s, i) => h('div', { class: 'zsrow' },
+    h('span', { class: 'zdot', style: `color:${s.cfg.c1}`, text: '█' }), h('span', { class: 'zdot', style: `color:${s.cfg.c2}`, text: '█' }),
+    h('button', { type: 'button', class: 'zload', text: ' ' + s.name, onclick: () => { z = zclean(s.cfg); apply(); toast(`loaded "${s.name}"`); } }),
+    h('button', { type: 'button', class: 'zdel', text: 'x', title: 'Delete', 'aria-label': `Delete ${s.name}`, onclick: () => { store.zenSaved.splice(i, 1); save(); renderList(); } }))) : [h('div', { class: 'muted small', text: 'nothing saved yet.' })]));
+  renderList();
+  const sizeSel = h('select', { class: 'zin', 'aria-label': 'Wallpaper size' },
+    ...[['screen', `this screen (${Math.round(screen.width * (devicePixelRatio || 1))}×${Math.round(screen.height * (devicePixelRatio || 1))})`], ['4k', '4K desktop (3840×2160)'], ['5k', '5K iMac (5120×2880)'], ['phone', 'phone (1179×2556)']].map(([v, t]) => h('option', { value: v, text: t })));
+  const recBtn = btn('record 10s video', () => record());
+  const saveTab = h('div', {},
+    row('save', nameIn, btn('save', () => {
+      const name = nameIn.value.trim() || `design ${store.zenSaved.length + 1}`;
+      store.zenSaved = [{ name, cfg: { ...z } }, ...store.zenSaved.filter((s) => s.name !== name)].slice(0, 30); save(); renderList(); nameIn.value = ''; toast(`saved "${name}"`);
+    })),
+    list,
+    row('share', btn('copy link', async () => {
+      const url = `${location.origin}${location.pathname}#/zen/${b64e(z)}`;
+      try { await navigator.clipboard.writeText(url); toast('link copied: anyone who opens it sees your design'); } catch (e) { prompt('copy this link', url); }
+    })),
+    row('wallpaper', sizeSel, btn('download png', () => png(), { primary: true })),
+    row('', recBtn),
+    h('details', { class: 'zhow' }, h('summary', { text: 'how do I set it as my wallpaper?' }),
+      h('div', { class: 'small' },
+        h('div', { text: 'mac: open the picture in Finder, right-click it → Set Desktop Picture. (or System Settings → Wallpaper → Add Photo.)' }),
+        h('div', { text: 'windows: right-click the picture → Set as desktop background.' }),
+        h('div', { text: 'iphone / android: save it to Photos → share → Use as Wallpaper.' }),
+        h('div', { text: 'moving wallpaper: the video works with live-wallpaper apps, or set it as a screen saver.' }))));
+
+  async function png() {
+    const dpr = devicePixelRatio || 1;
+    const [W, H] = { screen: [Math.round(screen.width * dpr), Math.round(screen.height * dpr)], '4k': [3840, 2160], '5k': [5120, 2880], phone: [1179, 2556] }[sizeSel.value];
+    const k = Math.max(W, H) / Math.max(innerWidth, innerHeight);
+    toast('drawing your wallpaper...');
+    const blob = await plasma.exportPNG(W, H, k);
+    download(blob, `codel-zen-${W}x${H}.png`); toast('saved: check your downloads');
+  }
+  async function record() {
+    if (recBtn.disabled) return;
+    recBtn.disabled = true; panel.classList.add('idle');
+    const label = recBtn.querySelector('.bl');
+    try {
+      const blob = await plasma.record(10, (s) => { label.textContent = `recording... ${10 - s}`; });
+      download(blob, `codel-zen.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`); toast('video saved: check your downloads');
+    } catch (e) { toast(e.message); }
+    recBtn.disabled = false; label.textContent = 'record 10s video'; wake();
+  }
+  function surprise() {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const hue = () => { const hh = Math.random() * 360, f = (n) => { const k2 = (n + hh / 30) % 12, v = 0.62 - 0.38 * Math.max(-1, Math.min(k2 - 3, 9 - k2, 1)); return Math.round(v * 255).toString(16).padStart(2, '0'); }; return `#${f(0)}${f(8)}${f(4)}`; };
+    z = zclean({ ...z, mode: pick(ZMODES), c1: hue(), c2: hue(), chars: pick(Object.values(ZCHARS)), mirror: pick([0, 0, 2, 4, 6, 8]), scale: 0.6 + Math.random() * 1.6, contrast: 0.9 + Math.random() * 0.6, speed: 0.4 + Math.random() * 1.2 });
+    apply();
+  }
+
+  const TABS = [['pattern', pattern], ['colour', colours], ['type', type], ['draw', draw], ['code', code], ['save', saveTab]];
+  let tab = 'pattern';
+  const body = h('div', { class: 'zbody' });
+  const tabBar = h('div', { class: 'ztabs', role: 'tablist' }, ...TABS.map(([n, el]) => {
+    const b = h('button', { type: 'button', role: 'tab', text: n, onclick: () => { tab = n; body.replaceChildren(el); tabBar.querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', String(x === b))); } });
+    b.setAttribute('aria-selected', String(n === tab));
     return b;
   }));
-  const looks = h('div', { class: 'zchips' }, ...[['xmas', 'christmas'], ...CTHEMES.map(([k]) => [k, k])].map(([k, label]) => {
-    const b = h('button', { type: 'button', text: label });
-    b.addEventListener('click', () => { store.zenTheme = k === 'xmas' ? 'xmas' : 'classic'; if (k !== 'xmas') store.ctheme = k; save(); setTheme(k === 'xmas', false); });
-    return b;
-  }));
-  const panel = h('div', { class: 'zenpanel' }, win('ZEN', [
-    h('div', { class: 'zrow' }, h('span', { class: 'muted', text: 'look  ' }), looks),
-    h('div', { class: 'zrow' }, h('span', { class: 'muted', text: 'chars ' }), chars),
-    h('div', { class: 'zrow' }, h('span', { class: 'muted', text: 'speed ' }), speed),
-    h('div', { class: 'zrow muted small', text: 'move the mouse to stir it · click to drop ripples · esc or z to leave' }),
-    h('div', { class: 'row' }, btn('leave zen', null, { href: '#/', primary: true }), btn('hide panel', () => panel.classList.add('gone'))),
-  ], { cls: 'solid', right: 'just vibes' }));
-  main.replaceChildren(panel);
-  // the panel fades away when you stop moving, comes back when you move
+  body.replaceChildren(pattern);
+  const panel = h('div', { class: 'zenpanel' }, win('ZEN STUDIO', [
+    tabBar, body,
+    h('div', { class: 'row zfoot' }, btn('hide panel', () => hide(true), { key: 'h' }), btn('leave', null, { href: '#/' })),
+  ], { cls: 'solid', right: fromLink ? 'shared design' : 'make it yours' }));
+  const show = h('button', { type: 'button', class: 'abtn zshow', onclick: () => hide(false) }, h('span', { class: 'bb', text: '[ ' }), h('span', { class: 'bl', text: '≡ zen studio' }), h('span', { class: 'bb', text: ' ]' }));
+  const hide = (v) => { panel.classList.toggle('gone', v); show.classList.toggle('on', v); };
+  main.replaceChildren(panel, show);
+  apply();
+  if (fromLink) { history.replaceState(null, '', '#/zen'); toast('opened a shared design: save it to keep it'); }
+
+  // the panel fades while you play with the background, and comes back when you move near it
   let idle = 0;
-  const wake = () => { panel.classList.remove('idle', 'gone'); clearTimeout(idle); idle = setTimeout(() => panel.classList.add('idle'), 3000); };
-  const esc = (e) => { if ((e.key === 'Escape' || e.key === 'z') && !e.target.closest?.('input')) { e.preventDefault(); location.hash = '#/'; } };
-  addEventListener('pointermove', wake); addEventListener('keydown', esc); wake();
-  onCleanup(() => { removeEventListener('pointermove', wake); removeEventListener('keydown', esc); clearTimeout(idle); document.body.classList.remove('zen'); plasma.setOptions({ speed: 1, ramp: 'flow', interactive: false }); });
+  const wake = (e) => {
+    panel.classList.remove('idle'); clearTimeout(idle);
+    if (e && e.target && e.target.closest && e.target.closest('.zenpanel')) return;
+    idle = setTimeout(() => { if (!panel.matches(':hover, :focus-within')) panel.classList.add('idle'); }, 4000);
+  };
+  const keys = (e) => {
+    if (e.target.closest?.('input, select, textarea')) return;
+    if (e.key === 'Escape') { e.preventDefault(); location.hash = '#/'; }
+    else if (e.key === 'h') hide(!panel.classList.contains('gone'));
+  };
+  addEventListener('pointermove', wake); addEventListener('keydown', keys); wake();
+  onCleanup(() => { removeEventListener('pointermove', wake); removeEventListener('keydown', keys); clearTimeout(idle); document.body.classList.remove('zen'); plasma.setZen(null); });
 }
 
 /* ---------- challenge links: #/c/<puzzle>/<pct>/<runs>/<nick> ---------- */
@@ -1292,7 +1500,7 @@ function route() {
   else if (a === 'stats') statsView();
   else if (a === 'c' && b) challengeView(b, c, d, e || '');
   else if (a === 'learn') learnView();
-  else if (a === 'zen') zenView();
+  else if (a === 'zen') zenView(b);
   else notFound();
   main.scrollTop = 0;
 }
@@ -1325,6 +1533,38 @@ function swapTheme(fn) {
   else fn();
 }
 
+/* ---------- feedback: ideas, bugs, requests, straight to the maker ---------- */
+const REPO = 'https://github.com/karambinning/codel';
+function openFeedback() {
+  const dlg = $('#fbDlg');
+  let kind = 'idea';
+  const kinds = h('div', { class: 'zchips' }, ...[['idea', 'idea / request'], ['bug', 'something broke'], ['love', 'i love this'], ['other', 'other']].map(([k, t]) => {
+    const b = h('button', { type: 'button', text: t, 'aria-pressed': String(k === kind), onclick: () => { kind = k; kinds.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); } });
+    return b;
+  }));
+  const text = h('textarea', { class: 'zin fbtext', rows: 6, maxlength: 2000, placeholder: 'what should Codel have? what went wrong? anything goes.', 'aria-label': 'Your feedback' });
+  const contact = h('input', { class: 'zin', maxlength: 80, placeholder: 'optional: a name or how to reach you', 'aria-label': 'Contact (optional)' });
+  const note = h('div', { class: 'muted small', text: API_OFF ? 'the feedback inbox switches on very soon. for now, send opens a GitHub issue (free account needed), or copy it.' : 'it goes straight to the maker. no account needed.' });
+  const msg = () => `[${kind}] ${text.value.trim()}${contact.value.trim() ? `\n\nfrom: ${contact.value.trim()}` : ''}\n\n(page: ${location.hash || '#/'})`;
+  const send = async () => {
+    if (text.value.trim().length < 3) { text.focus(); toast('write a little more first'); return; }
+    if (API_OFF) {
+      const title = `[${kind}] ${text.value.trim().split('\n')[0].slice(0, 60)}`;
+      open(`${REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(msg())}&labels=feedback`, '_blank', 'noopener');
+      dlg.close(); return;
+    }
+    const r = await api('feedback', { player: store.player, kind, text: text.value, contact: contact.value, page: location.hash || '#/' });
+    if (r && r.ok) { dlg.close(); toast('thank you! feedback sent'); } else toast((r && r.error) || 'could not send: try again in a bit');
+  };
+  $('#fbBody').replaceChildren(win('FEEDBACK.TXT', [
+    h('p', { class: 'acc', text: '# tell us what you think' }),
+    h('p', { text: 'ideas, features you want, bugs, puzzles you loved or hated. every message is read.' }),
+    kinds, text, contact, note,
+    h('div', { class: 'row end' }, btn('cancel', () => dlg.close()), API_OFF ? btn('copy', async () => { try { await navigator.clipboard.writeText(msg()); toast('copied'); } catch (e) { toast('copy failed: select the text instead'); } }) : '', btn('send', send, { primary: true })),
+  ]));
+  dlg.showModal(); text.focus();
+}
+
 function openHelp() {
   $('#nickInput').value = store.nick || '';
   $('#helpDlg').showModal();
@@ -1341,6 +1581,7 @@ function openHelp() {
   plasma = startPlasma($('#plasma'));
   setTheme(seasonal(), false);
   $('#helpBtn').addEventListener('click', openHelp);
+  $('#fbLink').addEventListener('click', (e) => { e.preventDefault(); openFeedback(); });
   // music button opens a small panel: on/off + volume. M still switches it on/off.
   if (typeof store.vol === 'number') music.setVolume(store.vol);
   const pop = $('#musicPop'), mb = $('#musicBtn');

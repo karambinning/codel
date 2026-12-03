@@ -19,8 +19,8 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="css/app.css?v=20261203e">
-  <script type="module" src="js/app.js?v=20261203e"></script>
+  <link rel="stylesheet" href="css/app.css?v=20261203h">
+  <script type="module" src="js/app.js?v=20261203h"></script>
 </head>
 <body>
   <canvas id="plasma" aria-hidden="true"></canvas>
@@ -35,6 +35,7 @@
       <a href="#/studio" data-nav="studio"><span class="k">3</span>studio</a>
       <a href="#/gallery" data-nav="gallery"><span class="k">4</span>gallery</a>
       <a href="#/stats" data-nav="stats"><span class="k">5</span>stats</a>
+      <a href="#/zen" data-nav="zen"><span class="k">z</span>zen</a>
       <a href="#/learn" data-nav="learn" class="navlock" title="Learn mode is locked until public release"><span class="k">6</span>learn<span class="lk">·lock</span></a>
       <button type="button" id="musicBtn" aria-pressed="false" aria-expanded="false" aria-controls="musicPop" aria-label="Theme music and volume"><span class="k">m</span>♪<span class="mlab"> music</span></button>
       <button type="button" id="helpBtn" aria-label="How to play"><span class="k">?</span>help</button>
@@ -51,7 +52,7 @@
   <footer class="bar foot">
     <span class="mode" id="mode">-- NORMAL --</span>
     <span id="status" class="muted"></span>
-    <span class="links"><a class="by" href="https://karambinning.github.io/binning-ai/" target="_blank" rel="noopener">by binning.ai</a> <span class="muted">|</span> <a href="privacy.html">privacy</a> <span class="muted">|</span> <a href="terms.html">rules</a></span>
+    <span class="links"><a class="by" href="https://karambinning.github.io/binning-ai/" target="_blank" rel="noopener">by binning.ai</a> <span class="muted">|</span> <a href="#" id="fbLink">feedback</a> <span class="muted">|</span> <a href="privacy.html">privacy</a> <span class="muted">|</span> <a href="terms.html">rules</a></span>
   </footer>
 
   <dialog id="helpDlg" aria-labelledby="helpTitle">
@@ -86,6 +87,7 @@ abs min max floor round sqrt sin cos hypot PI ...</pre>
     </form>
   </dialog>
 
+  <dialog id="fbDlg" aria-label="Feedback"><div class="dlg" id="fbBody"></div></dialog>
   <dialog id="resDlg" aria-label="Result"><div class="dlg" id="resBody"></div></dialog>
 
   <div id="boot" aria-hidden="true"><pre id="bootText"></pre></div>

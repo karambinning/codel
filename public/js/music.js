@@ -127,3 +127,6 @@ document.addEventListener('visibilitychange', () => {
   if (!on || !ctx) return;
   if (document.hidden) stopAudio(); else startAudio();
 });
+
+// shared with the promo film renderer (video/film.html)
+export { SONGS, CH, hz };
