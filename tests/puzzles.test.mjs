@@ -18,11 +18,11 @@ function runLikePlayer(code, W, H) {
 test('every reference solution runs in the player runtime, scores 100 and fits its budget', () => {
   const ids = ADVENT.map((p) => `advent-2026-${String(p.n).padStart(2, '0')}`);
   // walk enough days to hit every puzzle in every tier
-  for (let d = 0; d < 120; d++) for (let t = 1; t <= 3; t++) ids.push(`daily-${new Date(Date.UTC(2026, 11, 26 + d)).toISOString().slice(0, 10)}-${t}`);
+  for (let d = 0; d < 60; d++) for (let t = 1; t <= 3; t++) ids.push(`daily-${new Date(Date.UTC(2026, 11, 26 + d)).toISOString().slice(0, 10)}-${t}`);
   const seen = new Set();
   for (const id of ids) {
     const p = getPuzzle(id);
-    const key = p.title + p.palette;
+    const key = p.title + p.palette + (p.v || '');
     if (seen.has(key)) continue;
     seen.add(key);
     const out = runLikePlayer(p.src, p.w, p.h);
@@ -36,5 +36,17 @@ test('budgets stop pasting the answer: raw target text is bigger than the budget
   for (const tier of ['medium', 'hard']) for (const s of STANDARD[tier]) {
     const raw = s.h * (s.w + 3); // rows as quoted strings
     assert.ok(raw > BUDGET[tier], `${s.title} (${s.w}x${s.h}) is small enough to hardcode under ${BUDGET[tier]}`);
+  }
+});
+
+test('medium and hard pictures change each time they come round (no repeat within 5 weeks)', () => {
+  for (const t of [2, 3]) {
+    const seen = new Map();
+    for (let d = 0; d < 120; d++) {
+      const p = getPuzzle(`daily-${new Date(Date.UTC(2026, 11, 26 + d)).toISOString().slice(0, 10)}-${t}`);
+      const k = renderRef(p).join('\n');
+      assert.ok(!seen.has(k) || d - seen.get(k) >= 36, `tier ${t}: day ${d} repeats day ${seen.get(k)} exactly (${p.title})`);
+      seen.set(k, d);
+    }
   }
 });

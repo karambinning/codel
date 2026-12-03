@@ -5,6 +5,7 @@ import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars
 import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js';
 import { NEWS } from './news.js';
 import { FEATURED, featuredById } from './featured.js';
+import { music } from './music.js';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -70,6 +71,7 @@ function setTheme(festive, inner) {
   document.body.classList.toggle('xmas', !!festive);
   document.body.classList.toggle('inner', !!inner);
   plasma && plasma.setFestive(!!festive);
+  music.setSong(festive ? 'xmas' : 'classic');
   $('meta[name="theme-color"]').setAttribute('content', festive ? '#07100a' : '#03060a');
   $('#tierRef').textContent = (festive ? TIERS_FESTIVE : TIERS_STANDARD).map(([m, n]) => `${String(m).padStart(3)}%+  ${n}`).join('\n');
 }
@@ -234,7 +236,7 @@ function logoEl(festive) {
 }
 function fitLogo(logo, box) {
   const fit = () => {
-    const f = Math.max(5, Math.min(17, (box.clientWidth * 0.88) / (LOGO_W * CH_RATIO + 1)));
+    const f = Math.max(5, Math.min(innerHeight > 1050 ? 30 : 17, (box.clientWidth * 0.88) / (LOGO_W * CH_RATIO + 1)));
     logo.style.setProperty('--logo', `${f.toFixed(1)}px`);
   };
   const ro = new ResizeObserver(fit); ro.observe(box); onCleanup(() => ro.disconnect());
@@ -359,9 +361,12 @@ function fitTree(box) {
     const fFull = Math.min(bw / (104 * CH_RATIO), bh / (44 * 1.1 + 6 * 0.4));
     const want = fFull >= 8.2 ? 'full' : 'mini';
     if (want !== size) build(want);
-    const f = want === 'full' ? fFull : Math.min(bw / (58 * CH_RATIO), bh / (27 * 1.1 + 6 * 0.3));
-    tree.style.setProperty('--door', `${Math.max(5, Math.min(15, f)).toFixed(1)}px`);
-    tree.style.setProperty('--tgap', `${Math.max(1, f * 0.25).toFixed(1)}px`);
+    // measure the real tree at 10px, then scale it to fill the box (no upper cap, so big screens get a big tree)
+    tree.style.setProperty('--door', '10px'); tree.style.setProperty('--tgap', '2.5px');
+    const leg = box.querySelector('.cal-legend'), lh = leg ? leg.offsetHeight + 6 : 18;
+    const f = Math.max(5, 10 * Math.min(bw / tree.scrollWidth, (box.clientHeight - lh) / tree.scrollHeight) * .97);
+    tree.style.setProperty('--door', `${f.toFixed(2)}px`);
+    tree.style.setProperty('--tgap', `${(f * 0.25).toFixed(2)}px`);
   };
   const ro = new ResizeObserver(fit); ro.observe(box); onCleanup(() => ro.disconnect());
   fit();
@@ -1098,7 +1103,17 @@ addEventListener('keydown', (e) => {
   const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn' }[e.key];
   if (go) { location.hash = go; e.preventDefault(); }
   else if (e.key === '?') { openHelp(); e.preventDefault(); }
+  else if (e.key === 'm' || e.key === 'M') { toggleMusic(); e.preventDefault(); }
 });
+
+function showMusic() {
+  const b = $('#musicBtn'); b.setAttribute('aria-pressed', String(music.on)); b.classList.toggle('on', music.on);
+  b.title = music.on ? 'Music on (M to turn off)' : 'Music off (M to turn on)';
+}
+function toggleMusic() {
+  store.music = music.set(!music.on) ? 1 : 0; save(); showMusic();
+  toast(music.on ? (document.body.classList.contains('xmas') ? '♪ advent theme' : '♪ classic theme') : 'music off');
+}
 
 function openHelp() {
   $('#nickInput').value = store.nick || '';
@@ -1116,6 +1131,12 @@ function openHelp() {
   plasma = startPlasma($('#plasma'));
   setTheme(seasonal(), false);
   $('#helpBtn').addEventListener('click', openHelp);
+  $('#musicBtn').addEventListener('click', toggleMusic);
+  if (store.music) { // browsers only allow sound after a click or key press, so resume on the first one
+    const resume = (e) => { if (e.target.closest && e.target.closest('#musicBtn')) return; if (!music.on) { music.set(true); showMusic(); } };
+    addEventListener('pointerdown', resume, { once: true }); addEventListener('keydown', resume, { once: true });
+  }
+  showMusic();
   $('#helpDlg').addEventListener('close', () => {
     const v = $('#nickInput').value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
     store.nick = v; store.seenHelp = 1; save();
