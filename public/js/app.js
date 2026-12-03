@@ -911,7 +911,7 @@ function studioView() {
     onLog: (s) => log(s),
     onError: (s) => { log(`error: ${s}`, 'err'); setStatus('studio · error'); },
     onStatus: (s) => { status = s; setStatus(`studio · ${s}`); if (s === 'done') log('done (still picture)', 'ok'); if (s === 'hung') log('stopped a hung script', 'err'); },
-    onSize: (w, hh) => { size = [w, hh]; cWin.querySelector('.wr').textContent = `${w}x${hh}`; },
+    onSize: (w, hh) => { size = [w, hh]; cWin.querySelector('.wr').textContent = `${w}x${hh}`; const i = SIZES.findIndex(([a, b]) => a === w && b === hh); if (i >= 0) sizeSel.value = i; },
   });
   const sizeSel = h('select', { 'aria-label': 'Default grid size', onchange: () => { st.size = +sizeSel.value; size = SIZES[st.size].slice(); save(); run(); } },
     ...SIZES.map(([w, hh], i) => h('option', { value: i, text: `${w} x ${hh}` })));
