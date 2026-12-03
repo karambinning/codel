@@ -18,6 +18,15 @@ const PALETTES = {
   ],
 };
 
+// Classic colour themes: a bright ramp from the theme colour plus a muted second layer.
+const ramp = (r, g, b) => [.16, .3, .48, .68, .86, 1].map((k, i) => i === 5 ? [r, g, b].map((v) => Math.round(v + (255 - v) * .6)) : [r, g, b].map((v) => Math.round(v * k)));
+const THEMED = {
+  amber: [ramp(255, 176, 0), ramp(150, 96, 40)],
+  phosphor: [ramp(51, 255, 102), ramp(40, 120, 70)],
+  synth: [ramp(255, 79, 216), ramp(120, 80, 255)],
+  mono: [ramp(220, 224, 228), ramp(90, 100, 110)],
+};
+
 export function startPlasma(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -111,9 +120,10 @@ export function startPlasma(canvas) {
   document.addEventListener('pointerleave', () => { mx = my = -1; });
   requestAnimationFrame(frame);
   return {
-    setFestive(f) {
-      if (f === festive) return;
-      festive = f; pal = f ? PALETTES.festive : PALETTES.classic; drawn = false; resize(); if (reduce) requestAnimationFrame(frame);
+    setFestive(f, theme = 'signal') {
+      const next = f ? PALETTES.festive : THEMED[theme] || PALETTES.classic;
+      if (next === pal) return;
+      festive = f; pal = next; drawn = false; resize(); if (reduce) requestAnimationFrame(frame);
     },
   };
 }

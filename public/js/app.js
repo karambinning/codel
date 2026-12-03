@@ -1,12 +1,12 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203c';
-import { startPlasma } from './bg.js?v=20261203c';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203c';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203c';
-import { NEWS } from './news.js?v=20261203c';
-import { FEATURED, featuredById } from './featured.js?v=20261203c';
-import { music } from './music.js?v=20261203c';
-import { weekKey, themeFor } from './weekly.js?v=20261203c';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203d';
+import { startPlasma } from './bg.js?v=20261203d';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203d';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203d';
+import { NEWS } from './news.js?v=20261203d';
+import { FEATURED, featuredById } from './featured.js?v=20261203d';
+import { music } from './music.js?v=20261203d';
+import { weekKey, themeFor } from './weekly.js?v=20261203d';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -68,12 +68,16 @@ let plasma = null;
 let cleanup = [];
 const onCleanup = (f) => cleanup.push(f);
 
+const CTHEMES = [['signal', '#00d4ff'], ['amber', '#ffb000'], ['phosphor', '#33ff66'], ['synth', '#ff4fd8'], ['mono', '#e0e4e8']];
+const ctheme = () => (CTHEMES.some(([k]) => k === store.ctheme) ? store.ctheme : 'signal');
 function setTheme(festive, inner) {
   document.body.classList.toggle('xmas', !!festive);
+  document.body.dataset.ct = festive ? '' : ctheme();
   document.body.classList.toggle('inner', !!inner);
-  plasma && plasma.setFestive(!!festive);
+  plasma && plasma.setFestive(!!festive, ctheme());
   music.setSong(festive ? 'xmas' : 'classic');
   $('meta[name="theme-color"]').setAttribute('content', festive ? '#07100a' : '#03060a');
+  document.querySelectorAll('.ctheme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === ctheme())));
   $('#tierRef').textContent = (festive ? TIERS_FESTIVE : TIERS_STANDARD).map(([m, n]) => `${String(m).padStart(3)}%+  ${n}`).join('\n');
 }
 function setNav(key, host) {
@@ -415,6 +419,16 @@ function pulseEl(puzzleId) {
 // Horizontal is the layout. ?layout=v shows the vertical one for that visit only (never saved).
 const homeCls = () => `home ${new URLSearchParams(location.search).get('layout') === 'v' ? 'vert' : ''}`;
 
+function themePicker() {
+  const el = h('div', { class: 'ctheme', role: 'group', 'aria-label': 'Colour theme' }, h('span', { class: 'muted', text: 'theme ' }),
+    ...CTHEMES.map(([k, c]) => {
+      const b = h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === ctheme()), title: `${k} theme` }, h('span', { class: 'sw', text: '█' }), k);
+      b.querySelector('.sw').style.color = c;
+      b.addEventListener('click', () => { store.ctheme = k; save(); swapTheme(() => setTheme(false, document.body.classList.contains('inner'))); toast(`${k} theme`); });
+      return b;
+    }));
+  return el;
+}
 function heroEl({ festive, tagline, sub, primary, extra = [], stat, puzzleId }) {
   const hero = h('div', { class: 'hero' });
   const logoBox = h('div', { class: 'logobox' });
@@ -426,7 +440,7 @@ function heroEl({ festive, tagline, sub, primary, extra = [], stat, puzzleId }) 
     h('div', { class: 'muted small', text: festive ? 'next door opens in' : 'new puzzles in' }), cd,
     h('div', { class: 'row center' }, primary, ...extra),
     stat ? h('div', { class: 'stat-line', text: stat }) : '');
-  const side = h('div', { class: 'hero-side' }, tilesEl(), newsEl(), pulseEl(puzzleId));
+  const side = h('div', { class: 'hero-side' }, tilesEl(), newsEl(), pulseEl(puzzleId), festive ? '' : themePicker());
   hero.append(mainCol, side);
   countdownTo(cd);
   const stop = typeInto(tag, tagline, { cps: 40 }); onCleanup(stop);
@@ -530,15 +544,17 @@ function classicHome() {
     const p = getPuzzle(id), pr = store.progress[id];
     const art = h('div', { class: 'art' });
     const lv = h('div', { class: `lvl tier-${p.tier}` }, h('span', { class: 'on', text: '█'.repeat((i + 1) * 3) }), h('span', { class: 'off', text: '░'.repeat(9 - (i + 1) * 3) }), ` ${p.tier.toUpperCase()}`);
-    const info = h('div', {},
+    const label = pr?.done ? 'REVIEW' : pr?.runs?.length ? 'CONTINUE' : 'PLAY';
+    const info = h('div', { class: 'dinfo' },
       lv,
       h('div', { class: 'desc', text: p.desc }),
       h('div', { class: 'meta2', text: `${p.w} x ${p.h} · ${pr?.done ? `best ${pr.best}%` : pr?.runs?.length ? `${pr.runs.length}/${MAX_RUNS} runs` : 'unplayed'}` }),
-      h('div', { class: 'row', style: null }, btn(pr?.done ? 'REVIEW' : pr?.runs?.length ? 'CONTINUE' : 'PLAY', null, { href: `#/play/${id}`, primary: !pr?.done })));
-    const body = h('div', { class: 'daily-in' });
-    body.append(art, info);
-    const w = win(`${i + 1}/3 ${p.title}`, [art, info], { cls: 'daily', right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier });
-    cards.append(w);
+      h('span', { class: `abtn ${pr?.done ? '' : 'pri'}`, 'aria-hidden': 'true' }, h('span', { class: 'bb', text: '[ ' }), h('span', { class: 'bl', text: label }), h('span', { class: 'bb', text: ' ]' })));
+    // the whole card is the link: click anywhere on it to play
+    const card = h('a', { class: 'dcard', href: `#/play/${id}`, 'aria-label': `${label} ${p.tier}: ${p.title}` },
+      h('div', { class: 'dhead' }, h('span', { class: 'dn', text: `${i + 1}/3` }), h('b', { text: p.title }), h('span', { class: 'dr', text: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier })),
+      h('div', { class: 'dbody' }, art, info));
+    cards.append(card);
     requestAnimationFrame(() => fitInto(art, gridEl(renderRef(p), { cls: 'target', tint: true }), p.w, p.h, { max: 12 }));
   });
   main.replaceChildren(h('div', { class: homeCls() }, hero, cards));
@@ -1038,11 +1054,11 @@ async function galleryView(sort = 'new') {
     const head = [h('div', { class: 'ghd', text: `# weekly challenge · "${wTheme}" · ${wDesc} · make it in the studio, tick "enter this week's challenge", most liked by sunday wins` })];
     const w = ch && !ch.error && ch.last && ch.last.winner;
     if (w) head.push(h('div', { class: 'ghd acc3', text: `# last week's winner · "${ch.last.theme}"` }), artCard(w));
-    if (!res || res.error) return list.replaceChildren(...head, note(API_OFF ? '# entries open when the online gallery launches. the studio works now.' : '# could not load entries right now.'));
+    if (!res || res.error) return list.replaceChildren(...head, note(API_OFF ? '# entries are switching on: the online gallery opens very soon. the studio works now.' : '# could not load entries right now.'));
     return list.replaceChildren(...head, ...(res.items.length ? res.items.map(artCard) : [note('# no entries yet this week. be the first!')]));
   }
   const res = await api(`gallery?sort=${sort}`);
-  if (!res || res.error) { list.replaceChildren(note(API_OFF ? '# community · player uploads open when the online gallery launches. the studio works now.' : '# community · could not load right now. try again in a moment.'), ...feat); return; }
+  if (!res || res.error) { list.replaceChildren(note(API_OFF ? '# community · player uploads are switching on very soon. the studio works now.' : '# community · could not load right now. try again in a moment.'), ...feat); return; }
   if (!res.items.length) { list.replaceChildren(note('# community · nothing yet. be the first: open the studio and publish something.'), ...feat); return; }
   list.replaceChildren(h('div', { class: 'ghd', text: '# community' }), ...res.items.map(artCard), ...feat);
 }
@@ -1105,7 +1121,7 @@ function statsView() {
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
   const dayW = win('CLASSIC', [daily, h('label', { class: 'field' }, h('span', { class: 'acc', text: '> leaderboard name' }), nickIn)], { cls: 'scroll', right: 'history' });
-  const board = h('div', { class: 'hist' }, h('div', { class: API_OFF ? 'muted' : 'loading', text: API_OFF ? 'the global leaderboard opens when online features launch. your streak is counted on this device.' : 'loading' }));
+  const board = h('div', { class: 'hist' }, h('div', { class: API_OFF ? 'muted' : 'loading', text: API_OFF ? 'the global leaderboard is switching on very soon. your streak is counted on this device.' : 'loading' }));
   const boardW = win('LEADERBOARD', board, { cls: 'scroll', right: 'daily streaks · global' });
   main.replaceChildren(h('div', { class: 'stats' }, top, advW, dayW, boardW));
   if (!API_OFF) api(`leaders?player=${store.player}`).then((L) => {
@@ -1185,11 +1201,20 @@ addEventListener('keydown', (e) => {
 
 function showMusic() {
   const b = $('#musicBtn'); b.setAttribute('aria-pressed', String(music.on)); b.classList.toggle('on', music.on);
+  $('#musicOn .bl').textContent = music.on ? 'music on' : 'music off'; $('#musicOn').classList.toggle('pri', music.on);
+  $('#musicVol').value = Math.round(music.volume * 100); $('#musicVolN').textContent = Math.round(music.volume * 100);
   b.title = music.on ? 'Music on (M to turn off)' : 'Music off (M to turn on)';
 }
 function toggleMusic() {
+  if (music.on && music.justUnlocked) { showMusic(); return toast('♪ music on'); } // that click is what let the sound start
   store.music = music.set(!music.on) ? 1 : 0; save(); showMusic();
   toast(music.on ? (document.body.classList.contains('xmas') ? '♪ advent theme' : '♪ classic theme') : 'music off');
+}
+
+/** Run a screen change with a short cross-fade (View Transitions where supported, CSS fade elsewhere). */
+function swapTheme(fn) {
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(fn);
+  else fn();
 }
 
 function openHelp() {
@@ -1208,10 +1233,24 @@ function openHelp() {
   plasma = startPlasma($('#plasma'));
   setTheme(seasonal(), false);
   $('#helpBtn').addEventListener('click', openHelp);
-  $('#musicBtn').addEventListener('click', toggleMusic);
-  if (store.music !== 0) { // on unless turned off. Browsers only allow sound after a click or key press, so start on the first one
-    const resume = (e) => { if (e.target.closest && e.target.closest('#musicBtn')) return; if (!music.on) { music.set(true); showMusic(); } };
-    addEventListener('pointerdown', resume, { once: true }); addEventListener('keydown', resume, { once: true });
+  // music button opens a small panel: on/off + volume. M still switches it on/off.
+  if (typeof store.vol === 'number') music.setVolume(store.vol);
+  const pop = $('#musicPop'), mb = $('#musicBtn');
+  const place = () => { const r = mb.getBoundingClientRect(); pop.style.top = `${r.bottom + 4}px`; pop.style.right = `${Math.max(6, innerWidth - r.right)}px`; };
+  const openPop = (v) => { pop.hidden = !v; mb.setAttribute('aria-expanded', String(v)); if (v) place(); };
+  mb.addEventListener('click', () => { if (music.on && music.justUnlocked) { showMusic(); } openPop(pop.hidden); });
+  $('#musicOn').addEventListener('click', toggleMusic);
+  $('#musicVol').addEventListener('input', (e) => {
+    const v = e.target.value / 100; music.setVolume(v); store.vol = v; $('#musicVolN').textContent = e.target.value;
+    if (!music.on && v > 0) toggleMusic(); save();
+  });
+  addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !mb.contains(e.target)) openPop(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) openPop(false); });
+  addEventListener('resize', () => { if (!pop.hidden) place(); });
+  if (store.music !== 0) { // on unless turned off. Browsers may hold sound until the first click or key press, then it starts
+    music.set(true);
+    const unlock = () => music.unlock();
+    addEventListener('pointerdown', unlock, { once: true }); addEventListener('keydown', unlock, { once: true });
   }
   showMusic();
   $('#helpDlg').addEventListener('close', () => {
@@ -1219,7 +1258,7 @@ function openHelp() {
     store.nick = v; store.seenHelp = 1; save();
   });
   $('#resDlg').addEventListener('click', (e) => { if (e.target.id === 'resDlg') e.target.close(); });
-  addEventListener('hashchange', route);
+  addEventListener('hashchange', () => swapTheme(route));
   await boot();
   route();
   if (!store.seenHelp) setTimeout(openHelp, 400);

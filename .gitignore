@@ -5,3 +5,4 @@ node_modules/
 .dev.vars
 marketing/video/frames/
 .DS_Store
+review/

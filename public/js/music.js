@@ -30,7 +30,7 @@ const SONGS = {
   },
 };
 
-let ctx = null, master = null, timer = 0, song = 'classic', step = 0, nextT = 0, on = false, noise = null;
+let vol = 0.7, unlockedAt = 0, ctx = null, master = null, timer = 0, song = 'classic', step = 0, nextT = 0, on = false, noise = null;
 
 function voice(f, t, len, { wave = 'square', vol = .05, attack = .005, decay = null } = {}) {
   const o = ctx.createOscillator(), g = ctx.createGain();
@@ -79,7 +79,7 @@ function startAudio() {
     const AC = self.AudioContext || self.webkitAudioContext;
     if (!AC) return false;
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = 1;
+    master = ctx.createGain(); master.gain.value = vol * 1.4;
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; // loud but never clipping
     master.connect(comp).connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate * .1, ctx.sampleRate);
@@ -94,13 +94,27 @@ function stopAudio() { clearInterval(timer); timer = 0; if (ctx) ctx.suspend(); 
 
 export const music = {
   get on() { return on; },
+  get volume() { return vol; },
+  /** Volume 0..1 (remembered by the page). */
+  setVolume(v) {
+    vol = Math.max(0, Math.min(1, +v || 0));
+    if (master) master.gain.setTargetAtTime(vol * 1.4, ctx.currentTime, .05);
+  },
+  /** True for a moment after the first click woke the sound up (so that click does not also switch it off). */
+  get justUnlocked() { return Date.now() - unlockedAt < 1500; },
   /** Which loop to play: 'classic' or 'xmas'. Restarts from bar 1 when it changes. */
   setSong(name) {
     if (!SONGS[name] || name === song) return;
     song = name;
     if (on && ctx) { step = 0; nextT = ctx.currentTime + .05; }
   },
-  /** Turn on/off. Must be called from a click or key press the first time (browser rule). */
+  /** Browsers may keep sound suspended until the first click or key press: call this then. */
+  unlock() {
+    if (!on || !ctx || ctx.state === 'running') return;
+    unlockedAt = Date.now();
+    ctx.resume().then(() => { step = 0; nextT = ctx.currentTime + .05; });
+  },
+  /** Turn on/off. Sound may stay silent until the first click or key press (browser rule): unlock() then. */
   set(v) {
     on = !!v;
     if (on) on = startAudio(); else stopAudio();
