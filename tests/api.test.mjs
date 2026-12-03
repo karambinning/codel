@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { handle } from '../api/handler.js';
+import { openDb } from '../api/sqlite-d1.js';
+import { ADVENT, getPuzzle, standardFor, TIERS } from '../public/js/puzzles.js';
+import { renderRef, score } from '../public/js/engine.js';
+
+const env = { DB: openDb(':memory:', join(import.meta.dirname, '..', 'schema.sql')), IP_SALT: 't', ADMIN_KEY: 'x'.repeat(20) };
+const call = async (method, path, body, headers = {}) => {
+  const r = await handle(new Request('http://t' + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined }), env);
+  return { status: r.status, json: await r.json() };
+};
+const P = (c) => c.repeat(32);
+
+test('every advent and daily target is drawable and scores 100 against itself', () => {
+  for (const p of ADVENT) {
+    const pz = getPuzzle(`advent-2026-${String(p.n).padStart(2, '0')}`);
+    const t = renderRef(pz);
+    assert.equal(t.length, pz.h);
+    assert.ok(t.join('').trim().length > 5, `door ${p.n} has ink`);
+    assert.equal(score(t, t), 100);
+  }
+  for (let d = 0; d < 60; d++) for (let t = 0; t < 3; t++) {
+    const date = new Date(Date.UTC(2026, 11, 26 + d)).toISOString().slice(0, 10);
+    const pz = getPuzzle(`daily-${date}-${t + 1}`);
+    assert.ok(pz, date);
+    assert.equal(pz.tier, TIERS[t]);
+    assert.ok(renderRef(pz).join('').trim().length > 5);
+  }
+});
+
+test('scoring: empty is 0, half credit for wrong char', () => {
+  const t = ['#  ', ' # '];
+  assert.equal(score(t, ['   ', '   ']), 0);
+  assert.equal(score(t, ['*  ', ' * ']), 50);
+  assert.equal(score(t, ['#  ', ' # ']), 100);
+  assert.equal(score(t, ['###', '###']), 33);
+});
+
+test('results are re-scored on the server and only first result counts', async () => {
+  const pz = getPuzzle('advent-2026-03');
+  const target = renderRef(pz);
+  const empty = Array(pz.h).fill(' '.repeat(pz.w));
+  let r = await call('POST', '/api/result', { puzzle: pz.id, player: P('a'), output: target, runs: 2, code: 'x', nick: 'elf' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.pct, 100);
+  r = await call('POST', '/api/result', { puzzle: pz.id, player: P('b'), output: empty, runs: 6 });
+  assert.equal(r.json.pct, 0);
+  assert.equal(r.json.stats.players, 2);
+  assert.equal(r.json.stats.top[0].nick, 'elf');
+  r = await call('POST', '/api/result', { puzzle: pz.id, player: P('a'), output: empty, runs: 6 });
+  assert.equal(r.json.stats.you.pct, 100, 'second submit ignored');
+});
+
+test('rejects future doors, bad grids and unknown puzzles', async () => {
+  assert.equal((await call('POST', '/api/result', { puzzle: 'advent-2026-25', player: P('c'), output: [], runs: 1 })).status, 403);
+  assert.equal((await call('POST', '/api/result', { puzzle: 'nope', player: P('c'), output: [], runs: 1 })).status, 400);
+  assert.equal((await call('POST', '/api/result', { puzzle: 'advent-2026-03', player: 'bad', output: [], runs: 1 })).status, 400);
+});
+
+test('gallery: post, list, like once, moderation, report auto-hide', async () => {
+  const out = Array(4).fill('#'.repeat(8));
+  let r = await call('POST', '/api/gallery', { player: P('d'), w: 8, h: 4, output: out, code: 'fill()', title: 'Block', nick: 'me' });
+  assert.equal(r.status, 200);
+  const id = r.json.id;
+  r = await call('POST', '/api/gallery', { player: P('d'), w: 8, h: 4, output: out, code: '', title: 'f u c k', nick: '' });
+  assert.equal(r.status, 400, 'profanity blocked');
+  r = await call('GET', '/api/gallery');
+  assert.equal(r.json.items[0].title, 'Block');
+  await call('POST', `/api/gallery/${id}/like`, { player: P('e') });
+  r = await call('POST', `/api/gallery/${id}/like`, { player: P('e') });
+  assert.equal(r.json.likes, 1);
+  for (const p of 'f12') await call('POST', `/api/gallery/${id}/report`, { player: P(p), reason: 'test' });
+  r = await call('GET', '/api/gallery');
+  assert.equal(r.json.items.length, 0, 'hidden after 3 reports');
+  assert.equal((await call('GET', '/api/admin/reports')).status, 401);
+  r = await call('GET', '/api/admin/reports', null, { 'x-admin-key': env.ADMIN_KEY });
+  assert.equal(r.json.items[0].id, id);
+});
+
+test('golf count ignores comments and whitespace but not strings', async () => {
+  const { countChars } = await import('../public/js/engine.js');
+  assert.equal(countChars("// hi\nreturn '//x' /* c */ + 1"), "return'//x'+1".length);
+});

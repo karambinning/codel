@@ -1,0 +1,13 @@
+# Cloudflare Pages project. Deploy with:  npm run deploy
+name = "codel"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "codel"
+database_id = "REPLACE_WITH_ID_FROM_npm_run_db:create"
+
+[vars]
+REPORT_THRESHOLD = "3"
+# ALLOWED_ORIGIN = "https://codel.example"   # set to your real domain(s), comma separated

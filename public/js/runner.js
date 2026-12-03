@@ -1,0 +1,49 @@
+// Runs player code in a Web Worker. The page kills this worker if it takes too long.
+// Network and storage APIs are removed before any player code runs.
+'use strict';
+
+const send = self.postMessage.bind(self);
+for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts',
+  'indexedDB', 'caches', 'BroadcastChannel', 'Worker', 'SharedWorker', 'WebTransport']) {
+  try { Object.defineProperty(self, k, { value: undefined, configurable: false, writable: false }); } catch (e) { /* ignore */ }
+}
+
+const MATH = ['abs', 'min', 'max', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'atan2', 'hypot', 'sign', 'pow', 'random', 'PI'];
+
+self.onmessage = (e) => {
+  const { code, W, H } = e.data;
+  const grid = Array.from({ length: H }, () => Array(W).fill(' '));
+  const logs = [];
+  let cursor = 0;
+  const ch = (c) => {
+    if (c === null || c === undefined || c === false) return ' ';
+    c = String(c);
+    if (!c.length) return ' ';
+    const n = c.charCodeAt(0);
+    return n >= 32 && n <= 126 ? c[0] : '?';
+  };
+  const api = {
+    W, H,
+    put: (x, y, c = '#') => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < W && y < H) grid[y][x] = ch(c); },
+    get: (x, y) => (grid[Math.floor(y)] || [])[Math.floor(x)] || ' ',
+    text: (x, y, s) => { s = String(s); for (let i = 0; i < s.length; i++) api.put(x + i, y, s[i]); },
+    fill: (c = '#') => { for (const r of grid) r.fill(ch(c)); },
+    print: (...a) => { if (cursor < H) api.text(0, cursor++, a.join(' ')); },
+    log: (...a) => { if (logs.length < 20) logs.push(a.map((v) => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join(' ').slice(0, 200)); },
+  };
+  const names = [...Object.keys(api), ...MATH, 'self', 'globalThis', 'postMessage', 'onmessage', 'close'];
+  const values = [...Object.values(api), ...MATH.map((m) => Math[m]), undefined, undefined, undefined, undefined, undefined];
+  try {
+    const fn = new Function(...names, `"use strict";\n${code}\n;return typeof draw === "function" ? draw : null;`);
+    const draw = fn(...values);
+    if (draw) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const v = draw(x, y);
+        if (v !== undefined) grid[y][x] = ch(v);
+      }
+    }
+    send({ ok: true, rows: grid.map((r) => r.join('')), logs });
+  } catch (err) {
+    send({ ok: false, error: String((err && err.message) || err).slice(0, 300), rows: grid.map((r) => r.join('')), logs });
+  }
+};

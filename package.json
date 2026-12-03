@@ -1,0 +1,13 @@
+{
+  "name": "codel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "db:create": "npx wrangler d1 create codel",
+    "db:migrate": "npx wrangler d1 execute codel --remote --file=schema.sql",
+    "deploy": "npx wrangler pages deploy public --project-name codel"
+  },
+  "engines": { "node": ">=22.5" }
+}
