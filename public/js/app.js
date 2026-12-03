@@ -1,12 +1,13 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203h';
-import { startPlasma, compileFormula } from './bg.js?v=20261203h';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203h';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './puzzles.js?v=20261203h';
-import { NEWS } from './news.js?v=20261203h';
-import { FEATURED, featuredById } from './featured.js?v=20261203h';
-import { music } from './music.js?v=20261203h';
-import { weekKey, themeFor } from './weekly.js?v=20261203h';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203k';
+import { startPlasma, compileFormula } from './bg.js?v=20261203k';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203k';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId } from './puzzles.js?v=20261203k';
+import { BIT, ITEMS, item, TYPE_NAMES, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, earnedBadges, wallet, owns, shopFor } from './meta.js?v=20261203k';
+import { NEWS } from './news.js?v=20261203k';
+import { FEATURED, featuredById } from './featured.js?v=20261203k';
+import { music } from './music.js?v=20261203k';
+import { weekKey, themeFor } from './weekly.js?v=20261203k';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -71,24 +72,44 @@ const onCleanup = (f) => cleanup.push(f);
 const CTHEMES = [['signal', '#00d4ff'], ['amber', '#ffb000'], ['phosphor', '#33ff66'], ['synth', '#ff4fd8'], ['mono', '#e0e4e8'], ['custom', null]];
 const customHex = () => (/^#[0-9a-f]{6}$/i.test(store.customColor || '') ? store.customColor : '#ff7a2f');
 const hexRgb = (hx) => [1, 3, 5].map((i) => parseInt(hx.slice(i, i + 2), 16));
-function applyCustom(on) {
+/** Colour the whole interface from one colour (custom theme and shop themes). null = back to the stylesheet. */
+function applyCustom(hex) {
   const st = document.body.style, keys = ['--acc', '--acc2', '--frame', '--dim', '--glow'];
-  if (!on) return keys.forEach((k) => st.removeProperty(k));
-  const [r, g, b] = hexRgb(customHex()), mix = (k, base) => [r, g, b].map((v) => Math.round(v * k + base * (1 - k)));
-  st.setProperty('--acc', customHex());
+  if (!hex) return keys.forEach((k) => st.removeProperty(k));
+  const [r, g, b] = hexRgb(hex), mix = (k, base) => [r, g, b].map((v) => Math.round(v * k + base * (1 - k)));
+  st.setProperty('--acc', hex);
   st.setProperty('--acc2', `rgb(${mix(.55, 255)})`);
   st.setProperty('--frame', `rgb(${mix(.8, 0)})`);
   st.setProperty('--dim', `rgb(${mix(.28, 8)})`);
   st.setProperty('--glow', `0 0 4px rgba(${r},${g},${b},.7), 0 0 14px rgba(${r},${g},${b},.28)`);
 }
-const ctheme = () => (CTHEMES.some(([k]) => k === store.ctheme) ? store.ctheme : 'signal');
+/** Rewards state, worked out fresh from progress (cheap). */
+function rewards() { const badges = earnedBadges(store, streaks()); return { badges, w: wallet(store, badges), has: (id) => owns(store, badges, id) }; }
+const shopTheme = (k) => ITEMS.find((i) => i.type === 'theme' && i.name === k);
+/** Themes this player can pick: the five free ones, any bought in the shop, then custom. */
+function themeList() {
+  const R = rewards();
+  return [...CTHEMES.filter(([k]) => k !== 'custom'), ...ITEMS.filter((i) => i.type === 'theme' && R.has(i.id)).map((i) => [i.name, i.hex]), ['custom', null]];
+}
+const ctheme = () => {
+  const k = store.ctheme;
+  if (CTHEMES.some(([c]) => c === k)) return k;
+  const t = shopTheme(k);
+  return t && rewards().has(t.id) ? k : 'signal';
+};
+/** The song for this screen: the player's pick if they have one, otherwise christmas or classic. */
+function songFor(festive) {
+  const pick = store.song && store.song !== 'auto' ? ITEMS.find((i) => i.type === 'song' && i.song === store.song) : null;
+  return pick && rewards().has(pick.id) ? pick.song : festive ? 'xmas' : 'classic';
+}
 function setTheme(festive, inner) {
   document.body.classList.toggle('xmas', !!festive);
-  document.body.dataset.ct = festive ? '' : ctheme();
-  applyCustom(!festive && ctheme() === 'custom');
+  const ct = ctheme(), inline = festive ? null : ct === 'custom' ? customHex() : shopTheme(ct)?.hex || null;
+  document.body.dataset.ct = festive ? '' : ct;
+  applyCustom(inline);
   document.body.classList.toggle('inner', !!inner);
-  plasma && plasma.setFestive(!!festive, ctheme(), hexRgb(customHex()));
-  music.setSong(festive ? 'xmas' : 'classic');
+  plasma && plasma.setFestive(!!festive, inline ? 'custom' : ct, hexRgb(inline || customHex()));
+  music.setSong(songFor(festive));
   $('meta[name="theme-color"]').setAttribute('content', festive ? '#07100a' : '#03060a');
   document.querySelectorAll('.ctheme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === ctheme())));
   $('#tierRef').textContent = (festive ? TIERS_FESTIVE : TIERS_STANDARD).map(([m, n]) => `${String(m).padStart(3)}%+  ${n}`).join('\n');
@@ -278,7 +299,7 @@ function streaks() {
   // a day counts if any puzzle that day was finished
   const days = new Set();
   for (const [id, p] of Object.entries(store.progress)) {
-    if (!p.done || p.assisted) continue; // no-code (draw mode) puzzles do not build streaks
+    if (!p.done || p.assisted || /^s1-/.test(id)) continue; // no-code (draw mode) and campaign levels do not build streaks
     const q = getPuzzle(id); if (q) days.add(p.day || q.date);
   }
   const sorted = [...days].sort();
@@ -398,7 +419,7 @@ function fitTree(box) {
 const TILES = [
   { key: 'gallery', label: 'gallery', art: '▚▞▚', href: '#/gallery' },
   { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
-  { key: 'learn', label: 'learn', art: '{ }', href: '#/learn', locked: true },
+  { key: 'campaign', label: 'campaign', art: 'S1β', href: '#/campaign' },
   { key: 'zen', label: 'zen', art: '~≈~', href: '#/zen' },
   { key: 'help', label: 'help', art: ' ? ', action: () => openHelp() },
   { key: 'share', label: 'share', art: '<·>', action: () => doShare(`Codel: the daily ASCII code puzzle. ${location.origin}${location.pathname}`) },
@@ -412,7 +433,7 @@ function tilesEl() {
   }));
 }
 function newsEl() {
-  const body = h('div', { class: 'newslog' }, ...NEWS.slice(0, 4).map((n) =>
+  const body = h('div', { class: 'newslog' }, ...NEWS.slice(0, 6).map((n) =>
     h('div', { class: 'nl' }, h('span', { class: 'nd', text: n.date.slice(5).replace('-', '/') }), ' ', h('span', { class: `nt t-${n.tag}`, text: n.tag.padEnd(5) }), ' ', h('span', { text: n.text }))));
   return win('NEWS.LOG', body, { cls: 'news', right: 'updates' });
 }
@@ -435,7 +456,7 @@ const homeCls = () => `home ${new URLSearchParams(location.search).get('layout')
 
 function themePicker() {
   const el = h('div', { class: 'ctheme', role: 'group', 'aria-label': 'Colour theme' }, h('span', { class: 'muted', text: 'theme ' }),
-    ...CTHEMES.map(([k, c]) => {
+    ...themeList().map(([k, c]) => {
       const b = h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === ctheme()), title: k === 'custom' ? 'pick your own colour' : `${k} theme` }, h('span', { class: 'sw', text: '█' }), k);
       b.querySelector('.sw').style.color = c || customHex();
       const pick = () => { store.ctheme = k; save(); swapTheme(() => setTheme(false, document.body.classList.contains('inner'))); };
@@ -584,6 +605,12 @@ function classicHome() {
 /*  PLAY                                                               */
 /* ================================================================== */
 function starter(p) {
+  if (p.kind === 'campaign') return `// Level ${p.n} · ${p.title}   ${p.w} x ${p.h}
+// ${p.lesson.replace(/(.{1,70})(\s|$)/g, '$1\n// ').trim().replace(/\/\/$/, '').trim()}
+function draw(x, y) {
+  return ' '
+}
+`;
   return `// ${p.kind === 'advent' ? `Door ${p.n} · ${p.title}` : `${p.title} (${p.tier})`}   ${p.w} x ${p.h}
 // return one character for every cell, ' ' = empty${p.budget ? `
 // budget: ${p.budget} chars (spaces and comments are free)` : ''}
@@ -638,7 +665,14 @@ function playView(id) {
   if (!p) return notFound();
   const festive = p.festive;
   setTheme(festive, true);
-  setNav(p.kind === 'advent' ? 'advent' : 'classic', p.kind === 'advent' ? `door-${pad2(p.n)}` : `daily-${p.tier}`);
+  const camp = p.kind === 'campaign';
+  setNav(p.kind === 'advent' ? 'advent' : camp ? 'campaign' : 'classic', p.kind === 'advent' ? `door-${pad2(p.n)}` : camp ? `level-${p.n}` : `daily-${p.tier}`);
+  if (camp && !levelOpen(store, p.n)) {
+    setStatus('locked');
+    main.replaceChildren(h('div', { class: 'page center' },
+      win('LOCKED', [h('p', { text: `Clear level ${p.n - 1} first (${CLEAR}% or better).` }), btn('back to the campaign', null, { href: '#/campaign', primary: true })], { cls: 'solid' })));
+    return;
+  }
   if (p.date > today()) {
     setStatus('locked');
     main.replaceChildren(h('div', { class: 'page center', style: null },
@@ -654,8 +688,8 @@ function playView(id) {
   const runsBox = h('div');
   const head = h('div', { class: 'ghead' },
     h('div', { style: null },
-      h('div', { class: 'path', html: null }, h('b', { text: p.kind === 'advent' ? `~/advent/door-${pad2(p.n)}` : `~/classic/${p.date}/${p.tier}` }), ` · ${p.w}x${p.h}`),
-      h('h1', { text: p.kind === 'advent' ? `${pad2(p.n)} · ${p.title}` : p.title })),
+      h('div', { class: 'path', html: null }, h('b', { text: p.kind === 'advent' ? `~/advent/door-${pad2(p.n)}` : camp ? `~/campaign/s1/level-${String(p.n).padStart(3, '0')}` : `~/classic/${p.date}/${p.tier}` }), ` · ${p.w}x${p.h}`),
+      h('h1', { text: p.kind === 'advent' ? `${pad2(p.n)} · ${p.title}` : camp ? `level ${p.n} · ${p.title}` : p.title })),
     runsBox);
 
   // --- target + yours
@@ -698,6 +732,7 @@ function playView(id) {
   const out = h('div', { class: 'stdout', 'aria-live': 'polite' });
   const log = (s, cls = '') => { out.append(h('div', { class: cls, text: s })); while (out.childNodes.length > 40) out.firstChild.remove(); out.scrollTop = out.scrollHeight; };
   const stdWin = win('STDOUT', out, { cls: 'stdwin' });
+  if (p.lesson) { log(`lesson ${p.n}: ${p.lesson}`, 'you'); log(`clear it with ${CLEAR}% or better to open the next level.`); }
 
   const left = h('div', { class: 'left' }, h('div', { class: 'boards' }, tWin, yWin), scoreWin);
   const right = h('div', { class: 'right' }, edWin, stdWin);
@@ -807,6 +842,7 @@ function playView(id) {
 
   async function finish(ask) {
     if (pr.assisted) { pr.done = true; pr.day = today(); save(); refresh(); return toast('saved (no-code mode: not ranked)'); }
+    if (p.kind === 'campaign') { pr.done = true; pr.day = today(); save(); refresh(); return showResult(); } // campaign is played on this device
     if (finished()) return showResult();
     if (ask && !confirm(`Lock in your best run (${pr.best}%)? You won't be able to improve it.`)) return;
     pr.done = true; pr.day = today(); pr.chars = pr.best === 100 ? countChars(pr.bestCode || '') : 0;
@@ -828,7 +864,7 @@ function playView(id) {
 /* ---------- result dialog ---------- */
 function shareText(p, pr) {
   const tiles = pr.runs.map((v) => tile(v, p.festive)).join('');
-  const name = p.kind === 'advent' ? `Codel 🎄 Door ${p.n}` : `Codel ${p.date} ${p.tier}`;
+  const name = p.kind === 'advent' ? `Codel 🎄 Door ${p.n}` : p.kind === 'campaign' ? `Codel season 1 · level ${p.n}` : `Codel ${p.date} ${p.tier}`;
   const golf = pr.best === 100 && pr.chars ? ` · ${pr.chars} chars` : '';
   return `${name} · ${tierName(pr.best, p.festive)}\n${tiles} ${pr.best}% in ${pr.runs.length}/${MAX_RUNS}${golf}\n${location.origin}${location.pathname}`;
 }
@@ -848,6 +884,10 @@ function histEl(stats, mine) {
   return h('div', { class: 'hist' }, ...lines);
 }
 function nextLink(p) {
+  if (p.kind === 'campaign') {
+    const nx = CAMPAIGN.find((c) => c.n === p.n + 1);
+    return nx && levelOpen(store, nx.n) ? btn(`level ${nx.n}`, () => { closeRes(); location.hash = `#/play/${campaignId(nx.n)}`; }, { primary: true }) : btn('campaign', () => { closeRes(); location.hash = '#/campaign'; });
+  }
   if (p.kind === 'advent') {
     const nx = ADVENT.find((d) => d.n > p.n && doorOpen(d.n) && !store.progress[adventId(d.n)]?.done) || ADVENT.find((d) => doorOpen(d.n) && !store.progress[adventId(d.n)]?.done);
     return nx ? btn(`door ${nx.n}`, () => { closeRes(); location.hash = `#/play/${adventId(nx.n)}`; }) : btn('calendar', () => { closeRes(); location.hash = '#/'; });
@@ -876,7 +916,15 @@ function resultDialog(p, pr) {
   const big = h('pre', { class: 'bigscore', style: null, text: bigText(`${pr.best}%`) });
   big.style.fontSize = '10px';
   const s = pr.stats;
-  const global = API_OFF
+  const camp = p.kind === 'campaign';
+  const again = () => { pr.runs = []; pr.done = false; save(); closeRes(); route(); };
+  const global = camp
+    ? (pr.best >= CLEAR
+      ? h('div', {}, h('p', { class: 'acc3', text: `level cleared! +${25 + (pr.best === 100 ? 10 : 0)} ${BIT} bits` }),
+        p.n === CAMPAIGN.length ? h('p', { class: 'acc2', text: 'you finished the season 1 beta: arcade song, a badge and a title unlocked. see your profile.' }) : h('p', { class: 'small', text: `level ${p.n + 1} is open.` }),
+        pr.best < 100 ? btn('go for 100%', again) : '')
+      : h('div', {}, h('p', { class: 'acc', text: `${CLEAR}% clears the level. so close!` }), h('p', { class: 'small', text: 'read the lesson and the hint, then go again.' }), btn('try again', again, { primary: true })))
+    : API_OFF
     ? h('p', { class: 'muted small', text: 'global board is offline on this mirror.' })
     : pr.statsErr ? h('p', { class: 'muted small', text: pr.statsErr === 'puzzle not open yet' ? 'this door is not open worldwide yet, so it is not on the global board.' : `global board unavailable (${pr.statsErr}). your score is saved on this device.` })
     : !s ? h('p', { class: 'loading small', text: 'syncing with the global board' })
@@ -892,12 +940,12 @@ function resultDialog(p, pr) {
         versusEl(p, pr),
         h('pre', { class: 'share-pre', text: text }),
         h('div', { class: 'row' }, btn('SHARE', () => doShare(text), { primary: true }),
-          btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% on ${p.kind === 'advent' ? `Codel door ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
+          btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% on ${p.kind === 'advent' ? `Codel door ${p.n}` : p.kind === 'campaign' ? `Codel level ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
           nextLink(p), btn('close', () => dlg.close()))),
-      h('div', {}, h('p', { class: 'acc', text: '# global' }), global,
+      h('div', {}, h('p', { class: 'acc', text: camp ? '# campaign' : '# global' }), global,
         pr.best < 100 && p.hint ? h('p', { class: 'hint', text: `hint for next time: ${p.hint}` }) : '',
         h('details', { class: 'peek' }, h('summary', { text: 'peek at the reference solution' }), h('pre', { text: p.src.replace(/^\(x, y(, W, H(, P)?)?\) =>\s*/, 'draw = (x, y) => ') })))));
-  body.replaceChildren(win(p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : 'RESULT', inner, { cls: 'solid hot', right: p.title }));
+  body.replaceChildren(win(p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : camp ? `LEVEL ${p.n} · RESULT` : 'RESULT', inner, { cls: 'solid hot', right: p.title }));
   if (!dlg.open) dlg.showModal();
 }
 
@@ -1303,6 +1351,9 @@ function zenView(shared) {
   // ---- tabs ----
   const pattern = h('div', {},
     row('looks', h('div', { class: 'zchips' }, ...Object.entries(ZLOOKS).map(([n, L]) => h('button', { type: 'button', text: n, onclick: () => { z = zclean({ ...z, mirror: 0, snow: false, ...L }); apply(); } })),
+      ...ITEMS.filter((i) => i.type === 'zen').map((it) => (rewards().has(it.id)
+        ? h('button', { type: 'button', text: it.name, onclick: () => { z = zclean({ ...z, mirror: 0, snow: false, ...it.look }); apply(); } })
+        : h('button', { type: 'button', class: 'nown', text: `${it.name}·lock`, title: 'from the shop', onclick: () => toast(`${it.name}: look out for it in the shop`) }))),
       h('button', { type: 'button', class: 'zrand', text: '? surprise me', onclick: () => surprise() }))),
     row('pattern', chips('mode', ZMODES)),
     row('mirror', chips('mirror', [0, 2, 4, 6, 8], (m) => (m ? `${m}×` : 'off'))),
@@ -1314,7 +1365,7 @@ function zenView(shared) {
     row('colours', colour('c1', 'main'), colour('c2', 'second'), colour('bg', 'background')),
     row('blend', slider('drift', 0, 4, 0.1, (v) => (v ? `${v.toFixed(1)}` : 'fixed'))),
     row('quick', h('div', { class: 'zchips' }, ...[['ice', '#9fe8ff', '#4060ff'], ['fire', '#ffb000', '#ff3020'], ['candy', '#ff4fd8', '#7a50ff'], ['forest', '#33ff66', '#e0c040'], ['mono', '#e0e4e8', '#5a646e'], ['xmas', '#f03048', '#2cc86a']].map(([n, a, b]) =>
-      h('button', { type: 'button', onclick: () => { z = { ...z, c1: a, c2: b }; apply(); } }, h('span', { class: 'zdot', style: `color:${a}`, text: '█' }), h('span', { class: 'zdot', style: `color:${b}`, text: '█' }), ' ' + n)))));
+      h('button', { type: 'button', onclick: () => { z = { ...z, c1: a, c2: b }; apply(); } }, h('span', { class: 'zdot', color: a, text: '█' }), h('span', { class: 'zdot', color: b, text: '█' }), ' ' + n)))));
   const charsIn = h('input', { class: 'zin', maxlength: 40, placeholder: 'type your own: e.g. your name', 'aria-label': 'Your own characters', oninput: () => charsIn.value.trim() && set('chars', charsIn.value) });
   const wordIn = h('input', { class: 'zin', maxlength: 24, placeholder: 'a word or name, drawn in big', 'aria-label': 'Big word', oninput: () => set('text', wordIn.value) });
   syncs.push(() => { if (document.activeElement !== charsIn) charsIn.value = z.chars; if (document.activeElement !== wordIn) wordIn.value = z.text; });
@@ -1365,7 +1416,7 @@ PI TAU   + - * / % ** < > == ? : && ||` })));
   const nameIn = h('input', { class: 'zin', maxlength: 24, placeholder: 'name this design', 'aria-label': 'Design name' });
   const list = h('div', { class: 'zsaved' });
   const renderList = () => list.replaceChildren(...(store.zenSaved.length ? store.zenSaved.map((s, i) => h('div', { class: 'zsrow' },
-    h('span', { class: 'zdot', style: `color:${s.cfg.c1}`, text: '█' }), h('span', { class: 'zdot', style: `color:${s.cfg.c2}`, text: '█' }),
+    h('span', { class: 'zdot', color: s.cfg.c1, text: '█' }), h('span', { class: 'zdot', color: s.cfg.c2, text: '█' }),
     h('button', { type: 'button', class: 'zload', text: ' ' + s.name, onclick: () => { z = zclean(s.cfg); apply(); toast(`loaded "${s.name}"`); } }),
     h('button', { type: 'button', class: 'zdel', text: 'x', title: 'Delete', 'aria-label': `Delete ${s.name}`, onclick: () => { store.zenSaved.splice(i, 1); save(); renderList(); } }))) : [h('div', { class: 'muted small', text: 'nothing saved yet.' })]));
   renderList();
@@ -1427,7 +1478,7 @@ PI TAU   + - * / % ** < > == ? : && ||` })));
   body.replaceChildren(pattern);
   const panel = h('div', { class: 'zenpanel' }, win('ZEN STUDIO', [
     tabBar, body,
-    h('div', { class: 'row zfoot' }, btn('hide panel', () => hide(true), { key: 'h' }), btn('leave', null, { href: '#/' })),
+    h('div', { class: 'row zfoot' }, btn('ide panel', () => hide(true), { key: 'h' }), btn('leave', null, { href: '#/' })),
   ], { cls: 'solid', right: fromLink ? 'shared design' : 'make it yours' }));
   const show = h('button', { type: 'button', class: 'abtn zshow', onclick: () => hide(false) }, h('span', { class: 'bb', text: '[ ' }), h('span', { class: 'bl', text: '≡ zen studio' }), h('span', { class: 'bb', text: ' ]' }));
   const hide = (v) => { panel.classList.toggle('gone', v); show.classList.toggle('on', v); };
@@ -1449,6 +1500,140 @@ PI TAU   + - * / % ** < > == ? : && ||` })));
   };
   addEventListener('pointermove', wake); addEventListener('keydown', keys); wake();
   onCleanup(() => { removeEventListener('pointermove', wake); removeEventListener('keydown', keys); clearTimeout(idle); document.body.classList.remove('zen'); plasma.setZen(null); });
+}
+
+/* ---------- campaign: season 1, 700 levels. the 5-level beta is open, the rest is locked ---------- */
+function campaignView() {
+  setTheme(false, true); setNav('campaign', 'campaign'); setStatus(`season ${SEASON.n} · beta`);
+  const done = CAMPAIGN.filter((c) => cleared(store, c.n)).length;
+  const levels = h('div', { class: 'clevels' }, ...CAMPAIGN.map((c) => {
+    const id = campaignId(c.n), pr = store.progress[id], open = levelOpen(store, c.n), ok = cleared(store, c.n);
+    const state = ok ? (pr.best === 100 ? '★ 100%' : `✓ ${pr.best}%`) : open ? (pr && pr.runs.length ? `${pr.best}% · go again` : '▶ play') : '· locked';
+    const inner = [h('span', { class: 'cnum', text: String(c.n).padStart(3, '0') }), h('span', { class: 'ctitle', text: c.title }), h('span', { class: `cstate ${ok ? 'ok' : open ? 'open' : ''}`, text: state })];
+    return open ? h('a', { class: 'clevel', href: `#/play/${id}` }, ...inner) : h('div', { class: 'clevel locked', title: 'clear the level before it first' }, ...inner);
+  }));
+  // the whole season as a map: one cell per level
+  // the whole season as a map: one cell per level, two rows per chapter
+  const beta = CAMPAIGN.map((c) => h('span', { class: cleared(store, c.n) ? 'acc3' : levelOpen(store, c.n) ? 'acc' : 'muted', text: cleared(store, c.n) ? '█' : levelOpen(store, c.n) ? '▓' : '░' }));
+  const rest = [];
+  for (let i = SEASON.beta; i < SEASON.levels; i++) rest.push((i % 50 === 0 ? '\n' : '') + '·');
+  const map = h('pre', { class: 'cmap', 'aria-label': `season map: ${done} of ${SEASON.levels} levels cleared` }, ...beta, rest.join(''));
+  const chapters = h('div', { class: 'cchap' }, ...CHAPTERS.map(([a, b, name, what], i) => h('div', { class: i ? 'muted' : '' },
+    h('span', { class: 'acc2', text: `${String(a).padStart(3, '0')}-${b} ` }), h('b', { text: name }), h('span', { class: 'muted', text: ` · ${what}` }), i ? h('span', { class: 'lk', text: ' ·lock' }) : h('span', { class: 'acc3', text: ' · beta open' }))));
+  main.replaceChildren(h('div', { class: 'page campaign' },
+    win(`SEASON ${SEASON.n}`, [
+      h('pre', { class: 'acc ctitlebig', 'aria-hidden': 'true', text: bigText('700') }),
+      h('p', {}, h('b', { text: `${SEASON.levels} levels` }), ' from your very first line of code to big ascii art. every level teaches one idea. no coding experience needed.'),
+      h('p', { class: 'small' }, 'the full season opens soon. ', h('span', { class: 'acc3', text: 'the beta is open now:' }), ` ${done}/${SEASON.beta} cleared.`),
+      levels,
+      h('p', { class: 'small muted', text: `clear a level with ${CLEAR}%+ to open the next. each clear: +25 ${BIT}, 100%: +10 more. finish the beta: a badge, a title and the arcade song.` }),
+    ], { cls: 'solid', right: 'beta' }),
+    win('SEASON MAP', [map, chapters], { right: `${done}/${SEASON.levels}` })));
+}
+
+/* ---------- shop: 6 items, new stock every day at midnight ---------- */
+function itemPreview(it) {
+  if (it.type === 'avatar') return h('span', { class: 'iprev acc', text: it.glyph });
+  if (it.type === 'title') return h('span', { class: 'iprev acc2', text: `"${it.name}"` });
+  if (it.type === 'theme') return h('span', { class: 'iprev', color: it.hex, text: '██████' });
+  if (it.type === 'song') return h('span', { class: 'iprev acc', text: '♪ ♫ ♪' });
+  if (it.type === 'zen') return h('span', { class: 'iprev' }, h('span', { color: it.look.c1, text: '▓▓▒▒' }), h('span', { color: it.look.c2, text: '▒▒░░' }));
+  return '';
+}
+let previewT = 0;
+function previewSong(song) {
+  clearTimeout(previewT);
+  if (!music.on) { store.music = music.set(true) ? 1 : 0; showMusic(); }
+  music.setSong(song); toast('♪ preview: 12 seconds');
+  previewT = setTimeout(() => music.setSong(songFor(document.body.classList.contains('xmas'))), 12000);
+}
+function buy(it, cost) {
+  const R = rewards();
+  if (R.has(it.id)) return toast('you already have it');
+  if (R.w.balance < cost) return toast(`not enough bits: you need ${cost - R.w.balance} more`);
+  if (!confirm(`Buy ${it.name} for ${cost} ${BIT}?`)) return;
+  (store.owned ||= {})[it.id] = cost; save();
+  toast(`${it.name} is yours`);
+  if (it.type === 'theme') { store.ctheme = it.name; save(); setTheme(false, true); }
+  route();
+}
+function shopView() {
+  setTheme(false, true); setNav('shop', 'shop'); setStatus('new stock every day at midnight');
+  const R = rewards(), stock = shopFor(today());
+  const clock = h('span', { class: 'acc2' }); countdownTo(clock, { big: false });
+  const cards = h('div', { class: 'shopgrid' }, ...stock.map((it) => {
+    const own = R.has(it.id);
+    return win(TYPE_NAMES[it.type].replace(/s$/, '').toUpperCase(), [
+      h('div', { class: 'ibox' }, itemPreview(it)),
+      h('div', { class: 'iname' }, h('b', { text: it.name }), it.sale ? h('span', { class: 'sale', text: ' -40% today' }) : ''),
+      h('div', { class: 'row' },
+        own ? h('span', { class: 'acc3', text: '✓ owned' }) : btn(`${it.cost} ${BIT}`, () => buy(it, it.cost), { primary: R.w.balance >= it.cost, title: `buy for ${it.cost} bits` }),
+        it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''),
+    ], { cls: `shopitem ${own ? 'owned' : ''}`, right: it.sale ? 'sale' : '' });
+  }));
+  main.replaceChildren(h('div', { class: 'page shop' },
+    win('SHOP', [
+      h('div', { class: 'shophead' },
+        h('div', {}, h('span', { class: 'muted', text: 'your bits ' }), h('b', { class: 'acc bits', text: `${BIT} ${R.w.balance}` })),
+        h('div', {}, h('span', { class: 'muted', text: 'new stock in ' }), clock)),
+      cards,
+      h('details', { class: 'zhow' }, h('summary', { text: 'how do I earn bits?' }), h('pre', { class: 'small zref', text:
+`welcome gift                  ${BIT} 100
+finish a puzzle               ${BIT} 1 per 10%
+100% on a puzzle              ${BIT} +10
+advent door                   ${BIT} +5
+clear a campaign level        ${BIT} 25 (+10 for 100%)
+every badge                   ${BIT} ${BADGE_BITS}
+draw mode (no code)           half bits` })),
+    ], { cls: 'solid', right: today() })));
+}
+
+/* ---------- profile: who you are, what you have earned ---------- */
+function profileView() {
+  setTheme(false, true); setNav('profile', 'profile'); setStatus('your profile');
+  const R = rewards(), st = streaks();
+  const eq = (store.equip ||= {});
+  const avatar = item(eq.avatar) && R.has(eq.avatar) ? item(eq.avatar) : item('av-smile');
+  const title = item(eq.title) && R.has(eq.title) ? item(eq.title) : item('ti-new');
+  const nick = h('input', { class: 'zin', maxlength: 16, value: store.nick || '', placeholder: 'leaderboard name', spellcheck: 'false', 'aria-label': 'Leaderboard name' });
+  nick.addEventListener('change', () => { store.nick = nick.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nick.value = store.nick; save(); toast(store.nick ? `hi, ${store.nick}` : 'name cleared'); });
+  const doors = ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length;
+  const camp = CAMPAIGN.filter((c) => cleared(store, c.n)).length;
+  const card = win('PROFILE', [
+    h('div', { class: 'pcard' },
+      h('pre', { class: 'pav acc', text: avatar.glyph }),
+      h('div', {},
+        h('div', { class: 'row' }, h('span', { class: 'muted', text: 'name ' }), nick),
+        h('div', { class: 'acc2', text: title.name }),
+        h('div', { class: 'muted small', text: `player #${store.player.slice(0, 8)} · saved on this device` }),
+        h('div', { class: 'bits', html: null }, h('b', { class: 'acc', text: `${BIT} ${R.w.balance}` }), h('span', { class: 'muted small', text: ` bits · ${R.w.earned} earned, ${R.w.spent} spent` })))),
+    h('pre', { class: 'pstats', text:
+`solved   ${String(st.solved).padStart(4)}     perfect  ${String(st.perfect).padStart(4)}
+streak   ${String(st.cur).padStart(4)}     best     ${String(st.best).padStart(4)}
+doors    ${String(doors).padStart(2)}/25     campaign ${String(camp).padStart(2)}/${SEASON.beta}` }),
+    h('div', { class: 'row' }, btn('shop', null, { href: '#/shop', primary: true }), btn('campaign', null, { href: '#/campaign' })),
+  ], { cls: 'solid', right: `${R.badges.size}/${BADGES.length} badges` });
+  const badges = win('BADGES', h('div', { class: 'badges' }, ...BADGES.map((b) => {
+    const got = R.badges.has(b.id);
+    return h('div', { class: `badge ${got ? 'got' : ''}`, title: `${b.name}: ${b.how}` },
+      h('span', { class: 'bglyph', text: `[${b.glyph}]` }), h('span', { class: 'bname', text: b.name }), h('span', { class: 'bhow small', text: got ? `+${BADGE_BITS} ${BIT}` : b.how }));
+  })), { right: `+${BADGE_BITS} ${BIT} each` });
+  // collection: everything you own, tap to use it
+  const equip = (it) => {
+    if (it.type === 'avatar' || it.type === 'title') { eq[it.type] = it.id; save(); route(); }
+    else if (it.type === 'song') { store.song = it.song; save(); setTheme(document.body.classList.contains('xmas'), true); showMusic(); toast(`♪ ${it.name}`); route(); }
+    else if (it.type === 'theme') { store.ctheme = it.name; save(); setTheme(false, true); route(); }
+    else if (it.type === 'zen') { store.zenCfg = { ...(store.zenCfg || {}), mirror: 0, snow: false, ...it.look }; save(); location.hash = '#/zen'; }
+  };
+  const inUse = (it) => (it.type === 'avatar' ? avatar.id === it.id : it.type === 'title' ? title.id === it.id : it.type === 'song' ? (store.song || 'auto') === it.song : it.type === 'theme' ? store.ctheme === it.name : false);
+  const coll = win('COLLECTION', h('div', { class: 'coll' }, ...Object.entries(TYPE_NAMES).map(([type, label]) => h('div', { class: 'zrow' },
+    h('span', { class: 'zlab', text: label }),
+    h('div', { class: 'zchips' }, ...ITEMS.filter((i) => i.type === type).map((it) => {
+      const own = R.has(it.id);
+      const lab = it.type === 'avatar' ? it.glyph : it.name;
+      return h('button', { type: 'button', class: own ? '' : 'nown', 'aria-pressed': String(own && inUse(it)), title: own ? `use ${it.name}` : it.unlock ? `unlock: ${BADGES.find((b) => b.id === it.unlock).how}` : `in the shop some days (${it.price} bits)`, text: own ? lab : `${lab}·lock`, onclick: () => (own ? equip(it) : toast(it.unlock ? `unlock it: ${BADGES.find((b) => b.id === it.unlock).how}` : 'look out for it in the shop')) });
+    }))))), { right: 'tap to use' });
+  main.replaceChildren(h('div', { class: 'page profile' }, h('div', { class: 'pcol' }, card, coll), badges));
 }
 
 /* ---------- challenge links: #/c/<puzzle>/<pct>/<runs>/<nick> ---------- */
@@ -1501,6 +1686,9 @@ function route() {
   else if (a === 'c' && b) challengeView(b, c, d, e || '');
   else if (a === 'learn') learnView();
   else if (a === 'zen') zenView(b);
+  else if (a === 'campaign') campaignView();
+  else if (a === 'shop') shopView();
+  else if (a === 'profile') profileView();
   else notFound();
   main.scrollTop = 0;
 }
@@ -1509,13 +1697,29 @@ addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
-  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn', z: '#/zen' }[e.key];
+  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn', 7: '#/campaign', z: '#/zen', s: '#/shop', p: '#/profile' }[e.key];
   if (go) { location.hash = go; e.preventDefault(); }
   else if (e.key === '?') { openHelp(); e.preventDefault(); }
   else if (e.key === 'm' || e.key === 'M') { toggleMusic(); e.preventDefault(); }
 });
 
 function showMusic() {
+  const box = $('#musicSongs');
+  if (box) {
+    const R = rewards(), cur = store.song || 'auto';
+    box.replaceChildren(h('span', { class: 'muted', text: 'song ' }),
+      ...[['auto', 'auto', null], ...ITEMS.filter((i) => i.type === 'song').map((i) => [i.song, i.name, i])].map(([k, label, it]) => {
+        const own = !it || R.has(it.id);
+        return h('button', { type: 'button', class: own ? '' : 'nown', 'aria-pressed': String(own && cur === k), title: k === 'auto' ? 'christmas on advent screens, classic elsewhere' : own ? label : it.unlock ? 'unlock: clear the season 1 beta' : 'from the shop',
+          text: own ? label : `${label}·lock`,
+          onclick: () => {
+            if (!own) return toast(it.unlock ? 'unlock it: clear all 5 campaign beta levels' : 'look out for it in the shop');
+            store.song = k; save(); music.setSong(songFor(document.body.classList.contains('xmas')));
+            if (!music.on) { store.music = music.set(true) ? 1 : 0; }
+            showMusic(); toast(`♪ ${label}`);
+          } });
+      }));
+  }
   const b = $('#musicBtn'); b.setAttribute('aria-pressed', String(music.on)); b.classList.toggle('on', music.on);
   $('#musicOn .bl').textContent = music.on ? 'music on' : 'music off'; $('#musicOn').classList.toggle('pri', music.on);
   $('#musicVol').value = Math.round(music.volume * 100); $('#musicVolN').textContent = Math.round(music.volume * 100);
@@ -1524,7 +1728,7 @@ function showMusic() {
 function toggleMusic() {
   if (music.on && music.justUnlocked) { showMusic(); return toast('♪ music on'); } // that click is what let the sound start
   store.music = music.set(!music.on) ? 1 : 0; save(); showMusic();
-  toast(music.on ? (document.body.classList.contains('xmas') ? '♪ advent theme' : '♪ classic theme') : 'music off');
+  toast(music.on ? `♪ ${ITEMS.find((i) => i.type === 'song' && i.song === music.song)?.name || 'music'}` : 'music off');
 }
 
 /** Run a screen change with a short cross-fade (View Transitions where supported, CSS fade elsewhere). */
@@ -1595,6 +1799,7 @@ function openHelp() {
   });
   addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !mb.contains(e.target)) openPop(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) openPop(false); });
+  addEventListener('hashchange', () => openPop(false));
   addEventListener('resize', () => { if (!pop.hidden) place(); });
   if (store.music !== 0) { // on unless turned off. Browsers may hold sound until the first click or key press, then it starts
     music.set(true);

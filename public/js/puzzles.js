@@ -487,6 +487,48 @@ function refSrc(draw, lib = [], pal, v) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  CAMPAIGN: season 1 is 700 levels, from "type one character" up.    */
+/*  Only the 5-level beta is playable for now. Each level teaches one   */
+/*  idea, in order, so someone who has never coded can start here.      */
+/* ------------------------------------------------------------------ */
+export const SEASON = { n: 1, levels: 700, beta: 5 };
+export const CHAPTERS = [
+  [1, 100, 'first marks', 'return a character, rows and columns'],
+  [101, 200, 'lines & walls', 'x, y, == and ||'],
+  [201, 300, 'shapes', 'boxes, slopes and triangles'],
+  [301, 400, 'patterns', 'the % operator, stripes and checks'],
+  [401, 500, 'circles', 'distance, sqrt and hypot'],
+  [501, 600, 'pictures', 'putting it all together'],
+  [601, 700, 'masters', 'big art, small code'],
+];
+export const CAMPAIGN = [
+  { n: 1, title: 'Hello, #', w: 12, h: 5,
+    lesson: 'draw(x, y) is asked for every cell. Whatever it returns is drawn there. Fill the whole box: return \'#\'.',
+    hint: "Change the ' ' to '#' and press RUN.",
+    draw: () => '#' },
+  { n: 2, title: 'One Line', w: 16, h: 5,
+    lesson: 'y is the row, counting from 0 at the top. Ink only row 2. "if (y == 2) return \'-\'" then return \' \' for the rest.',
+    hint: "if (y == 2) return '-'\nreturn ' '",
+    draw: (x, y) => (y == 2 ? '-' : ' ') },
+  { n: 3, title: 'Two Walls', w: 16, h: 6,
+    lesson: 'x is the column. W is the width, so the last column is W - 1. || means "or": ink the first OR the last column.',
+    hint: "if (x == 0 || x == W - 1) return '|'",
+    draw: (x, y, W) => (x == 0 || x == W - 1 ? '|' : ' ') },
+  { n: 4, title: 'The Box', w: 16, h: 7,
+    lesson: 'Combine rows and columns: \'-\' on the top and bottom rows, \'|\' on the sides, \'+\' where they meet in the corners. Check corners first.',
+    hint: "corners: (x == 0 || x == W - 1) && (y == 0 || y == H - 1)",
+    draw: (x, y, W, H) => {
+      const side = x == 0 || x == W - 1, lid = y == 0 || y == H - 1;
+      return side && lid ? '+' : lid ? '-' : side ? '|' : ' ';
+    } },
+  { n: 5, title: 'Checkmate', w: 16, h: 8,
+    lesson: '% gives the remainder: (x + y) % 2 is 0 on every other cell. Use it for a checkerboard of \'#\' and \'.\'.',
+    hint: "return (x + y) % 2 == 0 ? '#' : '.'",
+    draw: (x, y) => ((x + y) % 2 == 0 ? '#' : '.') },
+];
+export const campaignId = (n) => `s1-${String(n).padStart(3, '0')}`;
+
+/* ------------------------------------------------------------------ */
 /*  Dates and lookup                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -542,6 +584,16 @@ export function getPuzzle(id) {
       id, kind: 'advent', n: p.n, title: p.title, icon: p.icon, hint: p.hint, w: p.w, h: p.h,
       date: doorOpenDate(p.n), festive: true, label: `Door ${p.n}`,
       draw: (x, y, W, H) => p.draw(x, y, W, H, ''), src: refSrc(p.draw), budget: null,
+    };
+  }
+  m = /^s1-(\d{3})$/.exec(id || '');
+  if (m) {
+    const c = CAMPAIGN[+m[1] - 1];
+    if (!c) return null;
+    return {
+      id, kind: 'campaign', n: c.n, title: c.title, hint: c.hint, lesson: c.lesson, w: c.w, h: c.h, date: LAUNCH, festive: false,
+      desc: `season 1 · level ${c.n}`, label: `Level ${c.n}`,
+      draw: (x, y, W, H) => c.draw(x, y, W, H), src: refSrc(c.draw), budget: null,
     };
   }
   m = /^daily-(\d{4}-\d{2}-\d{2})-([123])$/.exec(id || '');

@@ -28,7 +28,31 @@ const SONGS = {
                  E5 G5 C6 - B5 A5 G5 -   G#5 - B5 - A5 - E5 -   F5 E5 D5 - G5 F5 E5 D5   C5 - G4 - C5 - . .`),
     leadWave: 'triangle', leadVol: .2, bell: true, shaker: true,
   },
+  // unlocked by clearing the season 1 beta
+  arcade: {
+    bpm: 150, swing: 0,
+    chords: ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'G'],
+    lead: parse(`C5 E5 G5 C6 - G5 E5 G5   D5 G5 B5 D6 - B5 G5 B5   C5 E5 A5 C6 - A5 E5 A5   F5 - A5 - C6 - A5 G5
+                 E5 - G5 E5 C5 - E5 G5   D5 - G5 D5 B4 - D5 G5   A5 G5 F5 E5 D5 C5 D5 E5   G5 - - - D5 - . .`),
+    leadWave: 'square', leadVol: .09, bell: false, shaker: true,
+  },
+  // shop
+  lofi: {
+    bpm: 80, swing: .18,
+    chords: ['Dm', 'Am', 'F', 'C', 'Dm', 'Am', 'E', 'E'],
+    lead: parse(`. . F5 - E5 - D5 -   C5 - - - . . A4 C5   D5 - C5 - A4 - - -   . . G4 A4 C5 - - -
+                 . . F5 - A5 - G5 F5   E5 - - - C5 - . .   D5 - E5 - G#4 - B4 -   E5 - - - - - . .`),
+    leadWave: 'triangle', leadVol: .16, bell: false, shaker: false,
+  },
+  musicbox: {
+    bpm: 96, swing: 0,
+    chords: ['F', 'C', 'Dm', 'Am', 'F', 'C', 'G', 'C'],
+    lead: parse(`A5 - C6 - A5 G5 F5 -   E5 - G5 - - - . .   F5 - A5 - D6 - C6 A5   C6 - - - A5 - . .
+                 A5 C6 F6 - E6 D6 C6 -   G5 - C6 - E6 - . .   D6 C6 B5 A5 G5 - B5 -   C6 - - - - - . .`),
+    leadWave: 'sine', leadVol: .14, bell: true, shaker: false,
+  },
 };
+for (const [k, S] of Object.entries(SONGS)) if (S.lead.length !== S.chords.length * 8) throw new Error(`song ${k}: ${S.lead.length} steps`);
 
 let vol = 0.7, unlockedAt = 0, ctx = null, master = null, timer = 0, song = 'classic', step = 0, nextT = 0, on = false, noise = null;
 
@@ -95,6 +119,7 @@ function stopAudio() { clearInterval(timer); timer = 0; if (ctx) ctx.suspend(); 
 export const music = {
   get on() { return on; },
   get volume() { return vol; },
+  get song() { return song; },
   /** Volume 0..1 (remembered by the page). */
   setVolume(v) {
     vol = Math.max(0, Math.min(1, +v || 0));
@@ -102,7 +127,7 @@ export const music = {
   },
   /** True for a moment after the first click woke the sound up (so that click does not also switch it off). */
   get justUnlocked() { return Date.now() - unlockedAt < 1500; },
-  /** Which loop to play: 'classic' or 'xmas'. Restarts from bar 1 when it changes. */
+  /** Which loop to play: 'classic', 'xmas', 'arcade', 'lofi' or 'musicbox'. Restarts from bar 1 when it changes. */
   setSong(name) {
     if (!SONGS[name] || name === song) return;
     song = name;

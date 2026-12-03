@@ -522,3 +522,42 @@ select.zin option { background: var(--bg); }
 .fbtext { width: 100%; resize: vertical; margin: 8px 0 6px; display: block; }
 #fbBody .zin { display: block; width: 100%; margin-bottom: 6px; }
 #fbBody .zchips { margin: 6px 0; }
+
+/* ---------- campaign / shop / profile ---------- */
+.nav .lk { color: var(--acc3); margin-left: 1px; }
+.zchips button.nown { color: var(--dim); }
+.zchips button.nown:hover { color: var(--muted); }
+.msongs { margin-bottom: 6px; max-width: 300px; }
+.page.campaign, .page.shop, .page.profile { display: grid; gap: 10px; align-content: start; overflow-y: auto; min-height: 0; }
+.page.campaign { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+.ctitlebig { font-size: 9px; line-height: 1; margin: 0 0 6px; }
+.clevels { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.clevel { display: grid; grid-template-columns: 4ch 1fr auto; gap: 1.5ch; padding: 4px 8px; border: 1px dashed var(--frame); color: var(--text); text-decoration: none !important; }
+a.clevel:hover { border-style: solid; border-color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, transparent); }
+.clevel.locked { color: var(--dim); border-color: var(--dim); }
+.cnum { color: var(--acc2); } .clevel.locked .cnum { color: var(--dim); }
+.cstate { color: var(--muted); } .cstate.open { color: var(--acc); } .cstate.ok { color: var(--acc3); }
+.cmap { font-size: 11px; line-height: 1.15; color: color-mix(in srgb, var(--muted) 45%, transparent); margin: 0 0 8px; overflow-x: auto; }
+.cchap > div { margin: 2px 0; }
+.shophead { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.bits { font-size: 1.15em; }
+.shopgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.shopitem .ibox { height: 3.2em; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--frame); margin-bottom: 6px; }
+.iprev { font-size: 1.25em; white-space: pre; }
+.iname { margin-bottom: 6px; }
+.sale { color: var(--acc3); }
+.shopitem.owned .ibox { border-color: var(--acc3); }
+.page.profile { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.pcol { display: grid; gap: 10px; }
+.pcard { display: flex; gap: 2ch; align-items: center; margin-bottom: 8px; }
+.pav { font-size: 1.8em; margin: 0; padding: 8px 12px; border: 1px solid var(--frame); text-shadow: var(--glow); }
+.pcard .zin { max-width: 18ch; }
+.pstats { color: var(--text); margin: 6px 0 8px; }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.badge { display: flex; flex-direction: column; padding: 6px 8px; border: 1px dashed var(--dim); color: var(--dim); }
+.badge .bglyph { font-weight: 700; }
+.badge.got { border: 1px solid var(--acc3); color: var(--text); }
+.badge.got .bglyph { color: var(--acc3); text-shadow: 0 0 6px var(--acc3); }
+.badge .bhow { color: var(--muted); } .badge:not(.got) .bhow { color: var(--dim); }
+.coll .zlab { width: 10ch; }
+@media (max-width: 900px) { .page.campaign, .page.profile { grid-template-columns: 1fr; } }
