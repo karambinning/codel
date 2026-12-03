@@ -1,6 +1,6 @@
 // Codel theme music: two original chiptune loops made live with Web Audio (no audio files).
 // "classic": a cool minor-key synth loop. "xmas": a bright major-key tune with bells and sleigh shakers.
-// Off until the player turns it on; the choice is remembered on this device.
+// On by default (it starts on the first click or key press, as browsers require); M or the music button turns it off.
 
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const midi = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); return 12 * (+m[3] + 1) + NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
@@ -19,14 +19,14 @@ const SONGS = {
     chords: ['Am', 'F', 'C', 'G', 'Am', 'F', 'G', 'E'],
     lead: parse(`E5 - A5 - G5 E5 - D5   C5 - D5 E5 - C5 A4 -   G4 - C5 - E5 - G5 -   F5 E5 D5 - B4 - G4 -
                  E5 - A5 - B5 A5 - G5   A5 - G5 F5 - E5 C5 -   D5 - E5 - F5 - G5 B5   G#5 - - - E5 - . .`),
-    leadWave: 'square', leadVol: .05, bell: false, shaker: false,
+    leadWave: 'square', leadVol: .1, bell: false, shaker: false,
   },
   xmas: {
     bpm: 132, swing: .12,
     chords: ['C', 'Am', 'F', 'G', 'C', 'E', 'F', 'C'],
     lead: parse(`G4 C5 E5 G5 - E5 C5 -   A4 C5 E5 A5 - G5 E5 -   F5 - A5 - G5 F5 E5 D5   D5 - G5 - - - . .
                  E5 G5 C6 - B5 A5 G5 -   G#5 - B5 - A5 - E5 -   F5 E5 D5 - G5 F5 E5 D5   C5 - G4 - C5 - . .`),
-    leadWave: 'triangle', leadVol: .07, bell: true, shaker: true,
+    leadWave: 'triangle', leadVol: .2, bell: true, shaker: true,
   },
 };
 
@@ -51,18 +51,18 @@ function shake(t, vol) {
 
 function playStep(t) {
   const S = SONGS[song], n = S.lead.length, i = step % n, bar = Math.floor(i / 8), k = i % 8, len = 60 / S.bpm / 2;
-  const ch = CH[S.chords[bar]], root = ch[0] - 12 - (ch[0] > 52 ? 12 : 0);
+  const ch = CH[S.chords[bar]], root = ch[0] - (ch[0] > 52 ? 12 : 0); // bass around A2-C3 so laptop and iMac speakers can play it
   // bass: root pulses with an octave and fifth
   const b = [root, null, root + 12, null, root, root + 7, root + 12, null][k];
-  if (b !== null) voice(hz(b), t, len * .9, { wave: 'triangle', vol: .11 });
+  if (b !== null) voice(hz(b), t, len * .9, { wave: 'triangle', vol: .16 });
   // soft arpeggio
-  voice(hz(ch[[0, 1, 2, 1][k % 4]] + 12), t, len * .5, { wave: 'square', vol: .012 });
+  voice(hz(ch[[0, 1, 2, 1][k % 4]] + 12), t, len * .5, { wave: 'square', vol: .025 });
   const note = S.lead[i];
   if (note) {
     voice(hz(note[0]), t, note[1] * len, { wave: S.leadWave, vol: S.leadVol });
-    if (S.bell) { voice(hz(note[0] + 12), t, len, { wave: 'sine', vol: .05, decay: .9 }); voice(hz(note[0] + 31), t, len, { wave: 'sine', vol: .012, decay: .4 }); }
+    if (S.bell) { voice(hz(note[0] + 12), t, len, { wave: 'sine', vol: .12, decay: .9 }); voice(hz(note[0] + 31), t, len, { wave: 'sine', vol: .03, decay: .4 }); }
   }
-  if (S.shaker) shake(t + (k % 2 ? 0 : len * .5), k % 2 ? .05 : .025);
+  if (S.shaker) shake(t + (k % 2 ? 0 : len * .5), k % 2 ? .12 : .06);
 }
 
 function tick() {
@@ -79,7 +79,9 @@ function startAudio() {
     const AC = self.AudioContext || self.webkitAudioContext;
     if (!AC) return false;
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = .55; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 1;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; // loud but never clipping
+    master.connect(comp).connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate * .1, ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }

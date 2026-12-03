@@ -237,7 +237,7 @@ function logoEl(festive) {
 }
 function fitLogo(logo, box) {
   const fit = () => {
-    const f = Math.max(5, Math.min(innerHeight > 1050 ? 30 : 17, (box.clientWidth * 0.88) / (LOGO_W * CH_RATIO + 1)));
+    const f = Math.max(5, Math.min(17, (box.clientWidth * 0.88) / (LOGO_W * CH_RATIO + 1)));
     logo.style.setProperty('--logo', `${f.toFixed(1)}px`);
   };
   const ro = new ResizeObserver(fit); ro.observe(box); onCleanup(() => ro.disconnect());
@@ -367,7 +367,11 @@ function fitTree(box) {
     const leg = box.querySelector('.cal-legend'), lh = leg ? leg.offsetHeight + 6 : 18;
     const f = Math.max(5, 10 * Math.min(bw / tree.scrollWidth, (box.clientHeight - lh) / tree.scrollHeight) * .97);
     tree.style.setProperty('--door', `${f.toFixed(2)}px`);
-    tree.style.setProperty('--tgap', `${(f * 0.25).toFixed(2)}px`);
+    // a tall, narrow box: spread the rows out so the tree fills the height too (keeps its shape; rows at most 4 lines apart)
+    const gaps = tree.children.length - 1, base = f * 0.25;
+    tree.style.setProperty('--tgap', `${base}px`);
+    const spare = box.clientHeight - lh - tree.scrollHeight;
+    tree.style.setProperty('--tgap', `${(base + Math.max(0, Math.min(f * 4, (spare * .97) / gaps))).toFixed(2)}px`);
   };
   const ro = new ResizeObserver(fit); ro.observe(box); onCleanup(() => ro.disconnect());
   fit();
@@ -1205,7 +1209,7 @@ function openHelp() {
   setTheme(seasonal(), false);
   $('#helpBtn').addEventListener('click', openHelp);
   $('#musicBtn').addEventListener('click', toggleMusic);
-  if (store.music) { // browsers only allow sound after a click or key press, so resume on the first one
+  if (store.music !== 0) { // on unless turned off. Browsers only allow sound after a click or key press, so start on the first one
     const resume = (e) => { if (e.target.closest && e.target.closest('#musicBtn')) return; if (!music.on) { music.set(true); showMusic(); } };
     addEventListener('pointerdown', resume, { once: true }); addEventListener('keydown', resume, { once: true });
   }
