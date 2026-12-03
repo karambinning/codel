@@ -400,7 +400,8 @@ function pulseEl(puzzleId) {
   }
   return el;
 }
-const homeCls = () => `home ${store.layout === 'v' ? 'vert' : ''}`;
+// Horizontal is the layout. ?layout=v shows the vertical one for that visit only (never saved).
+const homeCls = () => `home ${new URLSearchParams(location.search).get('layout') === 'v' ? 'vert' : ''}`;
 
 function heroEl({ festive, tagline, sub, primary, extra = [], stat, puzzleId }) {
   const hero = h('div', { class: 'hero' });
@@ -1110,8 +1111,7 @@ function openHelp() {
 (async function start() {
   if (framedByOthers()) { document.body.textContent = 'Codel cannot be shown inside another site. Open it directly.'; return; }
   measureRatio();
-  const lay = new URLSearchParams(location.search).get('layout');
-  if (lay === 'v' || lay === 'h') { store.layout = lay; save(); }
+  if (store.layout) { delete store.layout; save(); } // forget the old saved vertical choice
   $('#host').textContent = 'advent';
   plasma = startPlasma($('#plasma'));
   setTheme(seasonal(), false);
