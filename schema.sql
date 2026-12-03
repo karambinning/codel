@@ -24,10 +24,12 @@ CREATE TABLE IF NOT EXISTS art (
   likes   INTEGER NOT NULL DEFAULT 0,
   reports INTEGER NOT NULL DEFAULT 0,
   hidden  INTEGER NOT NULL DEFAULT 0,
+  week    TEXT    NOT NULL DEFAULT '',   -- weekly challenge entry, e.g. 2026-W49 ('' = not entered)
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS art_new ON art (hidden, id);
 CREATE INDEX IF NOT EXISTS art_top ON art (hidden, created, likes);
+CREATE INDEX IF NOT EXISTS art_week ON art (week, hidden, likes);
 
 CREATE TABLE IF NOT EXISTS likes (
   art    INTEGER NOT NULL,
@@ -51,3 +53,17 @@ CREATE TABLE IF NOT EXISTS rl (
   n     INTEGER NOT NULL,
   reset INTEGER NOT NULL
 );
+
+-- One row per anonymous player: daily streaks for the leaderboard. Only puzzles played on their own day count.
+CREATE TABLE IF NOT EXISTS players (
+  player   TEXT    PRIMARY KEY,
+  nick     TEXT    NOT NULL DEFAULT '',
+  last_day TEXT    NOT NULL DEFAULT '',  -- last puzzle date that counted (yyyy-mm-dd)
+  streak   INTEGER NOT NULL DEFAULT 0,
+  best     INTEGER NOT NULL DEFAULT 0,
+  plays    INTEGER NOT NULL DEFAULT 0,
+  perfect  INTEGER NOT NULL DEFAULT 0,
+  updated  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS players_streak ON players (last_day, streak);
+CREATE INDEX IF NOT EXISTS players_perfect ON players (perfect);

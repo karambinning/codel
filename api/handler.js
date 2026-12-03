@@ -4,6 +4,7 @@
 import { getPuzzle } from '../public/js/puzzles.js';
 import { renderRef, score, validGrid, countChars, MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE } from '../public/js/engine.js';
 import { cleanText, isClean } from './moderation.js';
+import { weekKey, prevWeek, themeFor } from '../public/js/weekly.js';
 
 const PLAYER_RE = /^[a-f0-9]{32}$/;
 const NICK_RE = /^[A-Za-z0-9_\-]{2,16}$/;
@@ -32,6 +33,21 @@ async function body(req) {
 /** Latest calendar date anywhere on Earth right now (UTC+14). Stops people playing tomorrow's door early. */
 function latestDate(now = Date.now()) {
   return new Date(now + 14 * 3600e3).toISOString().slice(0, 10);
+}
+
+const dayBefore = (d) => new Date(Date.parse(`${d}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+const thisWeek = () => weekKey(new Date(Date.now()).toISOString().slice(0, 10));
+
+// Short-lived in-memory cache for the shared (not per-player) parts of busy endpoints.
+// Each server instance keeps its own copy for a few seconds, so a rush of players reads the database far less.
+const memo = new Map();
+async function cached(key, ttlMs, fn) {
+  const hit = memo.get(key);
+  if (hit && hit.t > Date.now()) return hit.v;
+  const v = await fn();
+  memo.set(key, { v, t: Date.now() + ttlMs });
+  if (memo.size > 500) memo.delete(memo.keys().next().value);
+  return v;
 }
 
 async function hashIp(req, env) {
@@ -65,13 +81,16 @@ async function limit(db, key, max, windowSec) {
 }
 
 async function puzzleStats(db, puzzleId, player) {
-  const agg = await db.prepare('SELECT COUNT(*) AS n, AVG(pct) AS avg, SUM(pct = 100) AS perfect FROM results WHERE puzzle = ?').bind(puzzleId).first();
-  const hist = Array(11).fill(0);
-  const rows = (await db.prepare('SELECT MIN(pct / 10, 10) AS b, COUNT(*) AS c FROM results WHERE puzzle = ? GROUP BY b').bind(puzzleId).all()).results || [];
-  for (const r of rows) hist[r.b] = r.c;
-  const top = (await db.prepare(
-    "SELECT nick, chars, runs FROM results WHERE puzzle = ? AND pct = 100 AND nick != '' ORDER BY chars ASC, runs ASC, created ASC LIMIT 10"
-  ).bind(puzzleId).all()).results || [];
+  const { agg, hist, top } = await cached(`ps:${puzzleId}`, 10e3, async () => {
+    const agg = await db.prepare('SELECT COUNT(*) AS n, AVG(pct) AS avg, SUM(pct = 100) AS perfect FROM results WHERE puzzle = ?').bind(puzzleId).first();
+    const hist = Array(11).fill(0);
+    const rows = (await db.prepare('SELECT MIN(pct / 10, 10) AS b, COUNT(*) AS c FROM results WHERE puzzle = ? GROUP BY b').bind(puzzleId).all()).results || [];
+    for (const r of rows) hist[r.b] = r.c;
+    const top = (await db.prepare(
+      "SELECT nick, chars, runs FROM results WHERE puzzle = ? AND pct = 100 AND nick != '' ORDER BY chars ASC, runs ASC, created ASC LIMIT 10"
+    ).bind(puzzleId).all()).results || [];
+    return { agg, hist, top };
+  });
   let you = null;
   if (player && PLAYER_RE.test(player)) {
     const me = await db.prepare('SELECT pct, runs, chars FROM results WHERE puzzle = ? AND player = ?').bind(puzzleId, player).first();
@@ -82,6 +101,42 @@ async function puzzleStats(db, puzzleId, player) {
     }
   }
   return { players: agg.n || 0, avg: agg.n ? Math.round(agg.avg) : 0, perfect: agg.perfect || 0, hist, top, you };
+}
+
+/** Daily streak: a day counts when you finish a puzzle dated that day (or yesterday, for other time zones). */
+async function bumpStreak(db, player, nick, day, pct) {
+  const now = latestDate();
+  const fresh = day >= dayBefore(dayBefore(now)); // replaying old puzzles cannot build a streak
+  const me = await db.prepare('SELECT last_day, streak, best FROM players WHERE player = ?').bind(player).first();
+  let last = me ? me.last_day : '', streak = me ? me.streak : 0;
+  if (fresh && day > last) { streak = last === dayBefore(day) ? streak + 1 : 1; last = day; }
+  const best = Math.max(me ? me.best : 0, streak);
+  await db.prepare(
+    `INSERT INTO players (player, nick, last_day, streak, best, plays, perfect, updated) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+     ON CONFLICT(player) DO UPDATE SET nick = CASE WHEN excluded.nick != '' THEN excluded.nick ELSE nick END,
+       last_day = excluded.last_day, streak = excluded.streak, best = excluded.best, plays = plays + 1, perfect = perfect + excluded.perfect, updated = excluded.updated`
+  ).bind(player, nick, last, streak, best, pct === 100 ? 1 : 0, Date.now()).run();
+  return { streak, best };
+}
+
+/** Streak + perfect leaderboards. A streak is alive if its last day is today or yesterday. */
+async function leaders(db, player) {
+  const alive = dayBefore(dayBefore(latestDate()));
+  const lists = await cached('leaders', 30e3, async () => ({
+    streaks: (await db.prepare("SELECT nick, streak, best FROM players WHERE last_day >= ? AND nick != '' AND streak > 0 ORDER BY streak DESC, best DESC, updated ASC LIMIT 10").bind(alive).all()).results || [],
+    perfect: (await db.prepare("SELECT nick, perfect, plays FROM players WHERE nick != '' AND perfect > 0 ORDER BY perfect DESC, plays ASC LIMIT 10").all()).results || [],
+    players: (await db.prepare('SELECT COUNT(*) AS n FROM players').first()).n || 0,
+  }));
+  let you = null;
+  if (player && PLAYER_RE.test(player)) {
+    const me = await db.prepare('SELECT last_day, streak, best, plays, perfect FROM players WHERE player = ?').bind(player).first();
+    if (me) {
+      const cur = me.last_day >= alive ? me.streak : 0;
+      const above = cur ? (await db.prepare('SELECT COUNT(*) AS c FROM players WHERE last_day >= ? AND streak > ?').bind(alive, cur).first()).c : null;
+      you = { streak: cur, best: me.best, plays: me.plays, perfect: me.perfect, rank: above === null ? null : above + 1 };
+    }
+  }
+  return { ...lists, you };
 }
 
 const ART_COLS = 'id, nick, title, w, h, output, code, likes, created';
@@ -122,10 +177,15 @@ async function route(req, env, url) {
     if (!(await limit(db, `res:${ipk}`, 120, 3600))) return bad('slow down', 429);
 
     const pct = score(target(p), b.output); // server-side truth
-    await db.prepare(
+    const ins = await db.prepare(
       'INSERT OR IGNORE INTO results (puzzle, player, pct, runs, chars, nick, created) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).bind(p.id, b.player, pct, runs, pct === 100 ? chars : 0, nick, Date.now()).run();
-    return json({ pct, stats: await puzzleStats(db, p.id, b.player) });
+    let streak = null;
+    if (ins.meta && ins.meta.changes) {
+      memo.delete(`ps:${p.id}`); // the player should see themselves counted straight away
+      streak = await bumpStreak(db, b.player, nick, p.date, pct);
+    }
+    return json({ pct, stats: await puzzleStats(db, p.id, b.player), streak });
   }
 
   if (path === '/api/stats' && method === 'GET') {
@@ -134,11 +194,26 @@ async function route(req, env, url) {
     return json(await puzzleStats(db, p.id, url.searchParams.get('player')));
   }
 
+  if (path === '/api/leaders' && method === 'GET') return json(await leaders(db, url.searchParams.get('player')));
+
+  /* ---------- weekly studio challenge ---------- */
+  if (path === '/api/challenge' && method === 'GET') {
+    const week = thisWeek(), last = prevWeek(week);
+    return json(await cached(`ch:${week}`, 60e3, async () => {
+      const n = (await db.prepare('SELECT COUNT(*) AS n FROM art WHERE week = ? AND hidden = 0').bind(week).first()).n || 0;
+      const win = await db.prepare(`SELECT ${LIST_COLS} FROM art WHERE week = ? AND hidden = 0 AND likes > 0 ORDER BY likes DESC, id ASC LIMIT 1`).bind(last).first();
+      const [theme, desc] = themeFor(week), [lt] = themeFor(last);
+      return { week, theme, desc, entries: n, last: { week: last, theme: lt, winner: artOut(win) } };
+    }), 200, { 'cache-control': 'public, max-age=60' });
+  }
+
   /* ---------- community gallery ---------- */
   if (path === '/api/gallery' && method === 'GET') {
-    const sort = url.searchParams.get('sort') === 'top' ? 'top' : 'new';
+    const sort = ['top', 'week'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'new';
     const before = Math.floor(+url.searchParams.get('before') || 0);
-    const q = sort === 'top'
+    const q = sort === 'week'
+      ? db.prepare(`SELECT ${LIST_COLS} FROM art WHERE week = ? AND hidden = 0 ORDER BY likes DESC, id DESC LIMIT 24`).bind(thisWeek())
+      : sort === 'top'
       ? db.prepare(`SELECT ${LIST_COLS} FROM art WHERE hidden = 0 AND created > ? ORDER BY likes DESC, id DESC LIMIT 24`).bind(Date.now() - 30 * 864e5)
       : before
         ? db.prepare(`SELECT ${LIST_COLS} FROM art WHERE hidden = 0 AND id < ? ORDER BY id DESC LIMIT 24`).bind(before)
@@ -163,8 +238,8 @@ async function route(req, env, url) {
     if (!(await limit(db, `art:${ipk}`, 8, 86400)) || !(await limit(db, `artp:${b.player}`, 5, 86400)))
       return bad('Daily sharing limit reached. Come back tomorrow!', 429);
     const r = await db.prepare(
-      'INSERT INTO art (player, nick, title, w, h, output, code, ip, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
-    ).bind(b.player, nick || 'anon', title, w, h, b.output.join('\n'), code, ipk, Date.now()).first();
+      'INSERT INTO art (player, nick, title, w, h, output, code, ip, week, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
+    ).bind(b.player, nick || 'anon', title, w, h, b.output.join('\n'), code, ipk, b.challenge ? thisWeek() : '', Date.now()).first();
     return json({ id: r.id });
   }
 

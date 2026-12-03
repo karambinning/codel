@@ -6,6 +6,7 @@ import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd } from './p
 import { NEWS } from './news.js';
 import { FEATURED, featuredById } from './featured.js';
 import { music } from './music.js';
+import { weekKey, themeFor } from './weekly.js';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -14,7 +15,7 @@ const KEY = 'codel:v1';
 const store = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { s = {}; }
-  s.progress ||= {}; s.likes ||= {}; s.studio ||= {};
+  s.progress ||= {}; s.likes ||= {}; s.studio ||= {}; s.challenges ||= {};
   if (!/^[a-f0-9]{32}$/.test(s.player || '')) s.player = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   return s;
 })();
@@ -394,7 +395,9 @@ function newsEl() {
   return win('NEWS.LOG', body, { cls: 'news', right: 'updates' });
 }
 function pulseEl(puzzleId) {
-  const el = h('div', { class: 'pulse' }, h('span', { class: 'dotlive', text: '●' }), ' ', h('span', { class: 'ptxt', text: API_OFF ? 'community: share what you make in the studio' : 'community: syncing' }));
+  const [wt] = themeFor(weekKey(today()));
+  const el = h('div', { class: 'pulse' }, h('span', { class: 'dotlive', text: '●' }), ' ', h('span', { class: 'ptxt', text: API_OFF ? 'community: share what you make in the studio' : 'community: syncing' }),
+    ' · ', h('a', { href: '#/gallery/week', text: `this week: "${wt}"` }));
   if (!API_OFF) {
     Promise.all([puzzleId ? api(`stats?puzzle=${puzzleId}`) : null, api('gallery?sort=new')]).then(([s, g]) => {
       const parts = [];
@@ -720,7 +723,7 @@ function playView(id) {
     pr.stats = null; pr.statsErr = null;
     showResult();
     const res = await api('result', { puzzle: id, player: store.player, output: pr.bestRows || blank, runs: pr.runs.length, code: pr.bestCode || '', nick: store.nick || '' });
-    if (res && !res.error) { pr.stats = res.stats; pr.statsErr = null; }
+    if (res && !res.error) { pr.stats = res.stats; pr.statsErr = null; if (res.streak) store.srvStreak = res.streak; }
     else { pr.statsErr = res ? res.error : 'offline'; if (res) log(`server: ${res.error}`, 'err'); }
     save();
     if ($('#resDlg').open) showResult();
@@ -761,6 +764,20 @@ function nextLink(p) {
   return nx ? btn('next puzzle', () => { closeRes(); location.hash = `#/play/${nx}`; }) : btn('classic', () => { closeRes(); location.hash = '#/classic'; });
 }
 const closeRes = () => { const d = $('#resDlg'); if (d.open) d.close(); };
+function challengeUrl(p, pr) {
+  const nick = (store.nick || 'a friend').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16) || 'friend';
+  return `${location.origin}${location.pathname}#/c/${p.id}/${pr.best}/${pr.runs.length}/${nick}`;
+}
+/** 1 = you win, -1 = they win, 0 = tie. Higher score wins, then fewer runs. */
+const vs = (a, b) => Math.sign(a.pct - b.pct) || Math.sign(b.runs - a.runs);
+function versusEl(p, pr) {
+  const c = store.challenges[p.id];
+  if (!c) return '';
+  const r = vs({ pct: pr.best, runs: pr.runs.length }, c);
+  return h('p', { class: `vs ${r > 0 ? 'win' : r < 0 ? 'lose' : ''}` },
+    h('b', { text: r > 0 ? 'YOU WIN' : r < 0 ? 'THEY WIN' : 'DRAW' }),
+    ` · you ${pr.best}% in ${pr.runs.length} vs ${c.nick} ${c.pct}% in ${c.runs}`);
+}
 function resultDialog(p, pr) {
   const dlg = $('#resDlg'), body = $('#resBody');
   const text = shareText(p, pr);
@@ -773,14 +790,18 @@ function resultDialog(p, pr) {
     : !s ? h('p', { class: 'loading small', text: 'syncing with the global board' })
       : h('div', {},
         h('p', { class: 'small', html: null }, h('b', { text: `${s.players}` }), ` players · avg ${s.avg}% · ${s.perfect} perfect`, s.you ? h('span', { class: 'acc2', text: ` · you beat ${s.you.beat}%` }) : ''),
+        store.srvStreak ? h('p', { class: 'small acc3', text: `global streak: ${store.srvStreak.streak} day${store.srvStreak.streak === 1 ? '' : 's'} · best ${store.srvStreak.best}` }) : '',
         histEl(s, pr.best),
         s.top && s.top.length ? h('div', { class: 'tbl' }, h('div', { class: 'acc', text: 'shortest perfect solutions' }), ...s.top.slice(0, 5).map((r, i) => h('div', { text: `${i + 1}. ${r.nick.padEnd(16)} ${String(r.chars).padStart(4)} chars  ${r.runs} runs` }))) : '');
   const inner = h('div', {},
     h('div', { class: 'res-grid' },
       h('div', {},
         h('div', { class: 'scorebox' }, big, h('div', {}, h('div', { class: 'tier', text: tierName(pr.best, p.festive) }), runsEl(pr.runs, p.festive))),
+        versusEl(p, pr),
         h('pre', { class: 'share-pre', text: text }),
-        h('div', { class: 'row' }, btn('SHARE', () => doShare(text), { primary: true }), nextLink(p), btn('close', () => dlg.close()))),
+        h('div', { class: 'row' }, btn('SHARE', () => doShare(text), { primary: true }),
+          btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% on ${p.kind === 'advent' ? `Codel door ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
+          nextLink(p), btn('close', () => dlg.close()))),
       h('div', {}, h('p', { class: 'acc', text: '# global' }), global,
         pr.best < 100 && p.hint ? h('p', { class: 'hint', text: `hint for next time: ${p.hint}` }) : '',
         h('details', { class: 'peek' }, h('summary', { text: 'peek at the reference solution' }), h('pre', { text: p.src.replace(/^\(x, y(, W, H(, P)?)?\) =>\s*/, 'draw = (x, y) => ') })))));
@@ -945,7 +966,10 @@ function studioView() {
   const stopBtn = btn('stop', () => live.stop());
   const apiBtn = btn('api', () => showApi());
   const edWin = win('STUDIO.JS', [ed.box, ed.syms, h('div', { class: 'actions' }, runBtn, stopBtn, exSel, sizeSel, apiBtn)], { cls: 'flex', right: 'games · animation · anything' });
-  const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'public gallery' });
+  const [wTheme] = themeFor(weekKey(today()));
+  const enter = h('input', { type: 'checkbox', 'aria-label': `Enter this week's challenge: ${wTheme}` });
+  const enterLbl = h('label', { class: 'wkenter small', title: 'Entries show in the gallery under "this week". Most liked wins.' }, enter, ` enter this week's challenge: `, h('b', { class: 'acc3', text: wTheme }));
+  const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), enterLbl, out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'public gallery' });
   const cBox = h('div', { class: 'livebox' }, live.el);
   const cWin = win('CANVAS', cBox, { right: `${size[0]}x${size[1]}`, foot: 'click to focus · keys, mouse, touch' });
   main.replaceChildren(h('div', { class: 'play studio' },
@@ -967,7 +991,7 @@ function studioView() {
     pubBtn.disabled = true;
     const snap = await live.snap();
     if (!snap.rows) { pubBtn.disabled = false; return toast('run your code first'); }
-    const res = await api('gallery', { player: store.player, w: snap.w, h: snap.h, output: snap.rows, code: ed.ta.value, title: title.value, nick: store.nick || '' });
+    const res = await api('gallery', { player: store.player, w: snap.w, h: snap.h, output: snap.rows, code: ed.ta.value, title: title.value, nick: store.nick || '', challenge: enter.checked });
     pubBtn.disabled = false;
     if (!res) return toast('could not reach the server');
     if (res.error) return toast(res.error);
@@ -996,13 +1020,24 @@ async function galleryView(sort = 'new') {
   const festive = seasonal();
   setTheme(festive, true); setNav('gallery', 'gallery'); setStatus('community gallery');
   const list = h('div', { class: 'gallery' }, h('p', { class: 'loading', text: 'loading' }));
-  const tabs = h('div', { class: 'row' }, btn('new', () => (location.hash = '#/gallery'), { cls: sort === 'new' ? 'on' : '' }), btn('top 30d', () => (location.hash = '#/gallery/top'), { cls: sort === 'top' ? 'on' : '' }), btn('make one', null, { href: '#/studio', primary: true }));
+  const [wTheme, wDesc] = themeFor(weekKey(today()));
+  const tabs = h('div', { class: 'row' }, btn('new', () => (location.hash = '#/gallery'), { cls: sort === 'new' ? 'on' : '' }), btn('top 30d', () => (location.hash = '#/gallery/top'), { cls: sort === 'top' ? 'on' : '' }),
+    btn(`this week: ${wTheme}`, () => (location.hash = '#/gallery/week'), { cls: sort === 'week' ? 'on' : '' }), btn('make one', null, { href: '#/studio', primary: true }));
   const w = win('GALLERY', list, { cls: 'scroll', right: 'made by players' });
   w.style.flex = '1';
   main.replaceChildren(h('div', { class: 'page' }, tabs, w));
   const feat = [h('div', { class: 'ghd', text: '# featured · launch examples by the codel team · press run to play' }), ...FEATURED.map(artCard)];
-  const res = await api(`gallery?sort=${sort}`);
   const note = (t) => h('div', { class: 'ghd muted', text: t });
+  if (sort === 'week') {
+    const ch = await api('challenge');
+    const res = await api('gallery?sort=week');
+    const head = [h('div', { class: 'ghd', text: `# weekly challenge · "${wTheme}" · ${wDesc} · make it in the studio, tick "enter this week's challenge", most liked by sunday wins` })];
+    const w = ch && !ch.error && ch.last && ch.last.winner;
+    if (w) head.push(h('div', { class: 'ghd acc3', text: `# last week's winner · "${ch.last.theme}"` }), artCard(w));
+    if (!res || res.error) return list.replaceChildren(...head, note(API_OFF ? '# entries open when the online gallery launches. the studio works now.' : '# could not load entries right now.'));
+    return list.replaceChildren(...head, ...(res.items.length ? res.items.map(artCard) : [note('# no entries yet this week. be the first!')]));
+  }
+  const res = await api(`gallery?sort=${sort}`);
   if (!res || res.error) { list.replaceChildren(note(API_OFF ? '# community · player uploads open when the online gallery launches. the studio works now.' : '# community · could not load right now. try again in a moment.'), ...feat); return; }
   if (!res.items.length) { list.replaceChildren(note('# community · nothing yet. be the first: open the studio and publish something.'), ...feat); return; }
   list.replaceChildren(h('div', { class: 'ghd', text: '# community' }), ...res.items.map(artCard), ...feat);
@@ -1066,7 +1101,44 @@ function statsView() {
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
   const dayW = win('CLASSIC', [daily, h('label', { class: 'field' }, h('span', { class: 'acc', text: '> leaderboard name' }), nickIn)], { cls: 'scroll', right: 'history' });
-  main.replaceChildren(h('div', { class: 'stats' }, top, advW, dayW));
+  const board = h('div', { class: 'hist' }, h('div', { class: API_OFF ? 'muted' : 'loading', text: API_OFF ? 'the global leaderboard opens when online features launch. your streak is counted on this device.' : 'loading' }));
+  const boardW = win('LEADERBOARD', board, { cls: 'scroll', right: 'daily streaks · global' });
+  main.replaceChildren(h('div', { class: 'stats' }, top, advW, dayW, boardW));
+  if (!API_OFF) api(`leaders?player=${store.player}`).then((L) => {
+    if (!L || L.error) return board.replaceChildren(h('div', { class: 'muted', text: 'leaderboard unavailable right now.' }));
+    const row = (i, n, v, me) => h('div', { class: me ? 'me' : '', text: `${String(i + 1).padStart(2)}. ${n.padEnd(16)} ${v}` });
+    board.replaceChildren(
+      h('div', { class: 'acc', text: `longest streaks alive · ${L.players} players` }),
+      ...(L.streaks.length ? L.streaks.map((r, i) => row(i, r.nick, `${String(r.streak).padStart(3)} days  best ${r.best}`, r.nick === store.nick)) : [h('div', { class: 'muted', text: 'nobody yet. play today to start one.' })]),
+      h('div', { class: 'acc', text: 'most perfect pictures' }),
+      ...(L.perfect.length ? L.perfect.map((r, i) => row(i, r.nick, `${String(r.perfect).padStart(3)} perfect`, r.nick === store.nick)) : [h('div', { class: 'muted', text: 'none yet.' })]),
+      h('div', { class: 'acc2', text: L.you ? `you: streak ${L.you.streak}${L.you.rank ? ` (#${L.you.rank})` : ''} · best ${L.you.best} · ${L.you.perfect} perfect${store.nick ? '' : ' · set a name below to appear here'}` : 'you: finish today\'s puzzle to get on the board' }));
+  });
+}
+
+/* ---------- challenge links: #/c/<puzzle>/<pct>/<runs>/<nick> ---------- */
+function challengeView(id, pct, runs, nick) {
+  const p = getPuzzle(id);
+  pct = Math.floor(+pct); runs = Math.floor(+runs); nick = String(nick || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16) || 'a friend';
+  if (!p || !(pct >= 0 && pct <= 100) || !(runs >= 1 && runs <= MAX_RUNS)) return notFound();
+  const festive = p.kind === 'advent';
+  setTheme(festive, true); setNav('', 'challenge'); setStatus(`challenge from ${nick}`);
+  store.challenges[id] = { nick, pct, runs, t: Date.now() };
+  const keys = Object.keys(store.challenges); // keep the last 30
+  if (keys.length > 30) keys.sort((a, b) => store.challenges[a].t - store.challenges[b].t).slice(0, keys.length - 30).forEach((k) => delete store.challenges[k]);
+  save();
+  const mine = store.progress[id];
+  const name = festive ? `door ${p.n}: ${p.title}` : `${p.date} · ${p.tier} · ${p.title}`;
+  const r = mine?.done ? vs({ pct: mine.best, runs: mine.runs.length }, { pct, runs }) : null;
+  const body = [
+    h('p', { class: 'acc', text: `# ${nick} challenges you` }),
+    h('pre', { class: 'acc3 bigch', text: bigText(`${pct}%`) }),
+    h('p', { text: `${nick} scored ${pct}% in ${runs} run${runs === 1 ? '' : 's'} on ${name}.` }),
+    r === null ? h('p', { class: 'muted', text: 'same picture, same 6 runs. higher score wins, fewer runs breaks a tie.' })
+      : h('p', { class: `vs ${r > 0 ? 'win' : r < 0 ? 'lose' : ''}` }, h('b', { text: r > 0 ? 'YOU WIN' : r < 0 ? 'THEY WIN' : 'DRAW' }), ` · you already scored ${mine.best}% in ${mine.runs.length}`),
+    h('div', { class: 'row' }, btn(mine?.done ? 'see your result' : 'ACCEPT', null, { href: `#/play/${id}`, primary: true }), btn('home', null, { href: '#/' })),
+  ];
+  main.replaceChildren(h('div', { class: 'page center' }, win('CHALLENGE', body, { cls: 'solid hot', right: festive ? 'advent' : 'classic' })));
 }
 
 function notFound() {
@@ -1081,16 +1153,17 @@ function route() {
   cleanup.forEach((f) => { try { f(); } catch (e) { /* ignore */ } }); cleanup = [];
   closeRes();
   const hash = location.hash.replace(/^#\/?/, '');
-  const [a, b] = hash.split('/');
+  const [a, b, c, d, e] = hash.split('/');
   setMode('NORMAL');
   if (!a) seasonal() || today() <= `${ADVENT_YEAR}-12-31` ? adventHome() : classicHome();
   else if (a === 'advent') adventHome();
   else if (a === 'classic') classicHome();
   else if (a === 'play' && b) playView(b);
   else if (a === 'studio') studioView();
-  else if (a === 'gallery') galleryView(b === 'top' ? 'top' : 'new');
+  else if (a === 'gallery') galleryView(['top', 'week'].includes(b) ? b : 'new');
   else if (a === 'art' && /^(\d+|f-[a-z]+)$/.test(b || '')) artView(b);
   else if (a === 'stats') statsView();
+  else if (a === 'c' && b) challengeView(b, c, d, e || '');
   else if (a === 'learn') learnView();
   else notFound();
   main.scrollTop = 0;

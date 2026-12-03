@@ -409,3 +409,11 @@ iframe.live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0
 /* big screens (iMac, 1440p+): scale the hero text and side panel up with the tree */
 @media (min-width: 1700px) and (min-height: 1050px) { .hero-main > :not(.logobox), .hero-side { zoom: 1.3; } }
 @media (min-width: 2200px) and (min-height: 1300px) { .hero-main > :not(.logobox), .hero-side { zoom: 1.4; } }
+
+/* challenges, leaderboard, weekly challenge */
+.vs { margin: 6px 0; font-size: 13px; } .vs b { padding: 0 6px; background: var(--muted); color: var(--bg); }
+.vs.win b { background: var(--acc3); } .vs.lose b { background: #ff5f5f; }
+.bigch { font-size: 9px; line-height: 1; white-space: pre; margin: 6px 0; }
+.wkenter { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: 4px 0; cursor: pointer; }
+.stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 1000px) { .stats { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } }

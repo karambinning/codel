@@ -87,3 +87,38 @@ test('golf count ignores comments and whitespace but not strings', async () => {
   const { countChars } = await import('../public/js/engine.js');
   assert.equal(countChars("// hi\nreturn '//x' /* c */ + 1"), "return'//x'+1".length);
 });
+
+test('streaks: same-day plays build a streak, old puzzles do not, leaders + weekly challenge', async () => {
+  const realNow = Date.now;
+  Date.now = () => Date.parse('2026-12-20T12:00:00Z');
+  try {
+    const play = async (id, player, nick, perfect = true) => {
+      const pz = getPuzzle(id);
+      const out = perfect ? renderRef(pz) : Array(pz.h).fill(' '.repeat(pz.w));
+      return (await call('POST', '/api/result', { puzzle: id, player, output: out, runs: 1, code: pz.src, nick }, { 'cf-connecting-ip': `9.9.9.${nick.length}` })).json;
+    };
+    let r = await play('daily-2026-12-19-1', P('d'), 'streaky');
+    assert.deepEqual(r.streak, { streak: 1, best: 1 });
+    r = await play('daily-2026-12-20-1', P('d'), 'streaky');
+    assert.deepEqual(r.streak, { streak: 2, best: 2 });
+    r = await play('daily-2026-12-20-3', P('d'), 'streaky', false);
+    assert.equal(r.streak.streak, 2, 'second puzzle on the same day does not double count');
+    r = await play('daily-2026-12-05-1', P('d'), 'streaky');
+    assert.equal(r.streak.streak, 2, 'replaying an old puzzle does not build a streak');
+    await play('daily-2026-12-20-1', P('e'), 'newbie');
+    const L = (await call('GET', `/api/leaders?player=${P('d')}`)).json;
+    assert.equal(L.streaks[0].nick, 'streaky');
+    assert.equal(L.streaks[0].streak, 2);
+    assert.equal(L.you.rank, 1);
+    assert.equal(L.you.perfect, 3);
+    // weekly challenge entry shows in the week tab
+    const out = Array(10).fill('#'.repeat(20));
+    const a = await call('POST', '/api/gallery', { player: P('d'), nick: 'streaky', title: 'snow', w: 20, h: 10, output: out, code: '', challenge: true }, { 'cf-connecting-ip': '7.7.7.7' });
+    assert.equal(a.status, 200);
+    const wk = (await call('GET', '/api/gallery?sort=week')).json;
+    assert.ok(wk.items.some((x) => x.id === a.json.id));
+    const ch = (await call('GET', '/api/challenge')).json;
+    assert.equal(ch.week, '2026-W51');
+    assert.equal(ch.theme, 'the big night');
+  } finally { Date.now = realNow; }
+});
