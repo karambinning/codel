@@ -1,13 +1,13 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261203k';
-import { startPlasma, compileFormula } from './bg.js?v=20261203k';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261203k';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId } from './puzzles.js?v=20261203k';
-import { BIT, ITEMS, item, TYPE_NAMES, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, earnedBadges, wallet, owns, shopFor } from './meta.js?v=20261203k';
-import { NEWS } from './news.js?v=20261203k';
-import { FEATURED, featuredById } from './featured.js?v=20261203k';
-import { music } from './music.js?v=20261203k';
-import { weekKey, themeFor } from './weekly.js?v=20261203k';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261205a';
+import { startPlasma, compileFormula } from './bg.js?v=20261205a';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261205a';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId } from './puzzles.js?v=20261205a';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor } from './meta.js?v=20261205a';
+import { NEWS } from './news.js?v=20261205a';
+import { FEATURED, featuredById } from './featured.js?v=20261205a';
+import { music } from './music.js?v=20261205a';
+import { weekKey, themeFor } from './weekly.js?v=20261205a';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -17,6 +17,8 @@ const store = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { s = {}; }
   s.progress ||= {}; s.likes ||= {}; s.studio ||= {}; s.challenges ||= {};
+  // public friend id for versus (the player id stays private: it signs results)
+  if (!/^[a-z0-9]{10}$/.test(s.fid || '')) s.fid = [...crypto.getRandomValues(new Uint8Array(10))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
   if (!/^[a-f0-9]{32}$/.test(s.player || '')) s.player = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   return s;
 })();
@@ -299,7 +301,7 @@ function streaks() {
   // a day counts if any puzzle that day was finished
   const days = new Set();
   for (const [id, p] of Object.entries(store.progress)) {
-    if (!p.done || p.assisted || /^s1-/.test(id)) continue; // no-code (draw mode) and campaign levels do not build streaks
+    if (!p.done || p.assisted || /^(s1|learn)-/.test(id)) continue; // no-code (draw mode) and campaign levels do not build streaks
     const q = getPuzzle(id); if (q) days.add(p.day || q.date);
   }
   const sorted = [...days].sort();
@@ -419,7 +421,7 @@ function fitTree(box) {
 const TILES = [
   { key: 'gallery', label: 'gallery', art: '▚▞▚', href: '#/gallery' },
   { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
-  { key: 'campaign', label: 'campaign', art: 'S1β', href: '#/campaign' },
+  { key: 'learn', label: 'learn β', art: '{ }', href: '#/learn' },
   { key: 'zen', label: 'zen', art: '~≈~', href: '#/zen' },
   { key: 'help', label: 'help', art: ' ? ', action: () => openHelp() },
   { key: 'share', label: 'share', art: '<·>', action: () => doShare(`Codel: the daily ASCII code puzzle. ${location.origin}${location.pathname}`) },
@@ -493,12 +495,7 @@ function heroEl({ festive, tagline, sub, primary, extra = [], stat, puzzleId }) 
 /* ================================================================== */
 /*  LEARN: locked until public release                                 */
 /* ================================================================== */
-const LEARN_OPEN = false;
-function learnView() {
-  setTheme(false, true); setNav('learn', 'learn');
-  setStatus('learn · locked');
-  const preview = LOCAL && new URLSearchParams(location.search).has('learn');
-  const lock = `      .-""-.
+const LOCK_ART = `      .-""-.
      / .--. \\
     / /    \\ \\
     | |    | |
@@ -508,22 +505,40 @@ function learnView() {
   ||; ::\\__/:: ;
    \\\\\\ '::::' /
     \`=':-..-'\``;
-  const tracks = [
-    ['01', 'first light', 'put(), loops, the grid'],
-    ['02', 'shapes', 'distance, circles, abs()'],
-    ['03', 'patterns', 'modulo, stripes, checkers'],
-    ['04', 'motion', 'frame(t), sin(), animation'],
-    ['05', 'play', 'keys, state, your first game'],
-  ];
-  const body = (LEARN_OPEN || preview)
-    ? [h('p', { class: 'acc3', text: preview ? '# owner preview (localhost only)' : '# learn' }), h('pre', { class: 'ref', text: tracks.map(([n, a, b]) => `${n}  ${a.padEnd(12)} ${b}`).join('\n') })]
-    : [h('pre', { class: 'acc3 lockart', text: lock, 'aria-hidden': 'true' }),
-      h('p', { class: 'acc', text: '> learn mode is locked' }),
-      h('p', { text: 'Learn to code one picture at a time: short lessons that end in something you drew yourself.' }),
-      h('p', { class: 'muted', text: "We're still building it. It unlocks for everyone on public release, and the news log will say when." }),
-      h('pre', { class: 'ref', text: tracks.map(([n, a]) => `${n}  ${a.padEnd(12)} ░░░░░░ locked`).join('\n') }),
-      h('div', { class: 'row' }, btn('back home', null, { href: '#/', primary: true }), btn('play classic', null, { href: '#/classic' }))];
-  main.replaceChildren(h('div', { class: 'page center learn' }, win('LEARN.SH', body, { cls: 'solid', right: LEARN_OPEN ? 'open' : 'locked' })));
+const LESSON_ICONS = ['###', '---', '| |', '+-+', '#.#'];
+const CAMPAIGN_OPEN = false; // season 1 is paused: chapters 1-6 are written, 7-10 wait in campaign-drafts/
+
+function learnView() {
+  setTheme(false, true); setNav('learn', 'learn'); setStatus('learn · locked · 5 beta lessons open');
+  const tracks = [['01', 'first light'], ['02', 'shapes'], ['03', 'patterns'], ['04', 'motion'], ['05', 'play']];
+  const done = LESSONS.filter((c) => lessonDone(store, c.n)).length;
+  const icons = h('nav', { class: 'tiles lessons', 'aria-label': 'Beta lessons' }, ...LESSONS.map((c, i) => {
+    const open = lessonOpen(store, c.n), ok = lessonDone(store, c.n);
+    const inner = [h('pre', { class: 'tart', 'aria-hidden': 'true', text: `┌───┐\n│${LESSON_ICONS[i]}│\n└───┘` }), h('span', { class: 'tlab', text: `${c.n}. ${c.title}` }), h('span', { class: `tstate ${ok ? 'acc3' : open ? 'acc' : 'muted'}`, text: ok ? '✓ done' : open ? '▶ start' : '· locked' })];
+    return open ? h('a', { class: `tile ${ok ? 'done' : ''}`, href: `#/play/${lessonId(c.n)}`, title: c.title }, ...inner) : h('div', { class: 'tile locked', title: 'finish the lesson before it first' }, ...inner);
+  }));
+  main.replaceChildren(h('div', { class: 'page center learn' }, win('LEARN.SH', [
+    h('pre', { class: 'acc3 lockart', text: LOCK_ART, 'aria-hidden': 'true' }),
+    h('p', { class: 'acc', text: '> learn mode is locked' }),
+    h('p', { text: 'Learn to code one picture at a time: short lessons that end in something you drew yourself.' }),
+    h('pre', { class: 'ref', text: tracks.map(([n, a2]) => `${n}  ${a2.padEnd(12)} ░░░░░░ locked`).join('\n') }),
+    h('p', { class: 'acc2', text: `# beta: try the first 5 lessons now  (${done}/5)` }),
+    icons,
+    h('p', { class: 'muted small', text: `never coded? start with lesson 1. +15 ${BIT} each.` }),
+  ], { cls: 'solid', right: 'locked · beta' })));
+}
+
+/** Season 1 is paused: show it locked (the owner can preview on localhost with ?campaign). */
+function campaignLocked() {
+  setTheme(false, true); setNav('campaign', 'campaign'); setStatus('campaign · coming soon');
+  main.replaceChildren(h('div', { class: 'page center learn' }, win('CAMPAIGN.SH', [
+    h('pre', { class: 'acc3 lockart', text: LOCK_ART, 'aria-hidden': 'true' }),
+    h('p', { class: 'acc', text: '> season 1 is locked' }),
+    h('p', {}, h('b', { text: '100 levels' }), ', 10 chapters, a boss every 10. real coding puzzles, from your first line to a first-person raycaster at level 100.'),
+    h('pre', { class: 'ref', text: ['boot', 'modulo', 'geometry', 'numbers', 'data', 'text', 'recursion', 'automata', 'search', 'masters'].map((n, i) => `${String(i * 10 + 1).padStart(3, '0')}  ${n.padEnd(10)} ░░░░░░░░░░ locked`).join('\n') }),
+    h('p', { class: 'muted', text: 'it opens after launch. the news log will say when.' }),
+    h('div', { class: 'row' }, btn('try learn beta', null, { href: '#/learn', primary: true }), btn('play today', null, { href: '#/' })),
+  ], { cls: 'solid', right: 'locked' })));
 }
 
 function adventHome() {
@@ -605,9 +620,22 @@ function classicHome() {
 /*  PLAY                                                               */
 /* ================================================================== */
 function starter(p) {
-  if (p.kind === 'campaign') return `// Level ${p.n} · ${p.title}   ${p.w} x ${p.h}
-// ${p.lesson.replace(/(.{1,70})(\s|$)/g, '$1\n// ').trim().replace(/\/\/$/, '').trim()}
+  const wrap = (t) => t.replace(/(.{1,70})(\s|$)/g, '$1\n// ').trim().replace(/\/\/$/, '').trim();
+  if (p.kind === 'versus') return `// versus · round ${p.round} · "${p.title}" by ${p.from.n || 'a friend'}   ${p.w} x ${p.h}
+// they made this in ${p.made} chars. your budget: ${p.budget}. 80% wins the round.
 function draw(x, y) {
+  return ' '
+}
+`;
+  if (p.kind === 'lesson') return `// Lesson ${p.n} · ${p.title}   ${p.w} x ${p.h}
+// ${wrap(p.lesson)}
+function draw(x, y) {
+  return ' '
+}
+`;
+  if (p.kind === 'campaign') return `// Level ${p.n}${p.boss ? ' · BOSS' : ''} · ${p.title}   ${p.w} x ${p.h}
+// ${wrap(p.lesson)}${p.budget ? `\n// budget: ${p.budget} chars (spaces and comments are free)` : ''}
+${p.given ? `${p.given}\n\n` : ''}function draw(x, y) {
   return ' '
 }
 `;
@@ -661,16 +689,17 @@ function runsEl(runs, festive) {
 }
 
 function playView(id) {
-  const p = getPuzzle(id);
+  const p = /^vs-/.test(id) ? vsPuzzle(id) : getPuzzle(id);
   if (!p) return notFound();
   const festive = p.festive;
   setTheme(festive, true);
-  const camp = p.kind === 'campaign';
-  setNav(p.kind === 'advent' ? 'advent' : camp ? 'campaign' : 'classic', p.kind === 'advent' ? `door-${pad2(p.n)}` : camp ? `level-${p.n}` : `daily-${p.tier}`);
-  if (camp && !levelOpen(store, p.n)) {
+  const camp = p.kind === 'campaign', lesson = p.kind === 'lesson', vsP = p.kind === 'versus';
+  setNav(p.kind === 'advent' ? 'advent' : camp ? 'campaign' : lesson ? 'learn' : vsP ? 'versus' : 'classic', p.kind === 'advent' ? `door-${pad2(p.n)}` : camp ? `level-${p.n}` : lesson ? `lesson-${p.n}` : vsP ? `vs-${p.from.n || 'friend'}` : `daily-${p.tier}`);
+  if (camp && !CAMPAIGN_OPEN && !(LOCAL && new URLSearchParams(location.search).has('campaign'))) return campaignLocked();
+  if ((camp && !levelOpen(store, p.n)) || (lesson && !lessonOpen(store, p.n))) {
     setStatus('locked');
     main.replaceChildren(h('div', { class: 'page center' },
-      win('LOCKED', [h('p', { text: `Clear level ${p.n - 1} first (${CLEAR}% or better).` }), btn('back to the campaign', null, { href: '#/campaign', primary: true })], { cls: 'solid' })));
+      win('LOCKED', [h('p', { text: `Clear ${camp ? 'level' : 'lesson'} ${p.n - 1} first (${CLEAR}% or better).` }), btn(camp ? 'back to the campaign' : 'back to learn', null, { href: camp ? '#/campaign' : '#/learn', primary: true })], { cls: 'solid' })));
     return;
   }
   if (p.date > today()) {
@@ -688,8 +717,8 @@ function playView(id) {
   const runsBox = h('div');
   const head = h('div', { class: 'ghead' },
     h('div', { style: null },
-      h('div', { class: 'path', html: null }, h('b', { text: p.kind === 'advent' ? `~/advent/door-${pad2(p.n)}` : camp ? `~/campaign/s1/level-${String(p.n).padStart(3, '0')}` : `~/classic/${p.date}/${p.tier}` }), ` · ${p.w}x${p.h}`),
-      h('h1', { text: p.kind === 'advent' ? `${pad2(p.n)} · ${p.title}` : camp ? `level ${p.n} · ${p.title}` : p.title })),
+      h('div', { class: 'path', html: null }, h('b', { text: p.kind === 'advent' ? `~/advent/door-${pad2(p.n)}` : camp ? `~/campaign/s1/level-${String(p.n).padStart(3, '0')}` : lesson ? `~/learn/lesson-${p.n}` : vsP ? `~/versus/${p.from.n || 'friend'}/round-${p.round}` : `~/classic/${p.date}/${p.tier}` }), ` · ${p.w}x${p.h}`),
+      h('h1', { text: p.kind === 'advent' ? `${pad2(p.n)} · ${p.title}` : camp ? `level ${p.n}${p.boss ? ' · boss' : ''} · ${p.title}` : lesson ? `lesson ${p.n} · ${p.title}` : vsP ? `${p.from.n || 'a friend'}: ${p.title}` : p.title })),
     runsBox);
 
   // --- target + yours
@@ -732,7 +761,7 @@ function playView(id) {
   const out = h('div', { class: 'stdout', 'aria-live': 'polite' });
   const log = (s, cls = '') => { out.append(h('div', { class: cls, text: s })); while (out.childNodes.length > 40) out.firstChild.remove(); out.scrollTop = out.scrollHeight; };
   const stdWin = win('STDOUT', out, { cls: 'stdwin' });
-  if (p.lesson) { log(`lesson ${p.n}: ${p.lesson}`, 'you'); log(`clear it with ${CLEAR}% or better to open the next level.`); }
+  if (p.lesson) { log(`${camp ? `level ${p.n}${p.boss ? ' (boss)' : ''}` : `lesson ${p.n}`}: ${p.lesson}`, 'you'); log(`${CLEAR}% or better opens the next ${camp ? 'level' : 'lesson'}.${p.budget ? ` budget: ${p.budget} chars, so find the rule.` : ''}`); }
 
   const left = h('div', { class: 'left' }, h('div', { class: 'boards' }, tWin, yWin), scoreWin);
   const right = h('div', { class: 'right' }, edWin, stdWin);
@@ -842,7 +871,8 @@ function playView(id) {
 
   async function finish(ask) {
     if (pr.assisted) { pr.done = true; pr.day = today(); save(); refresh(); return toast('saved (no-code mode: not ranked)'); }
-    if (p.kind === 'campaign') { pr.done = true; pr.day = today(); save(); refresh(); return showResult(); } // campaign is played on this device
+    if (p.kind === 'versus') { pr.done = true; pr.day = today(); save(); refresh(); vsScored(p, pr.best); return showResult(); }
+    if (camp || lesson) { pr.done = true; pr.day = today(); save(); refresh(); return showResult(); } // campaign is played on this device
     if (finished()) return showResult();
     if (ask && !confirm(`Lock in your best run (${pr.best}%)? You won't be able to improve it.`)) return;
     pr.done = true; pr.day = today(); pr.chars = pr.best === 100 ? countChars(pr.bestCode || '') : 0;
@@ -864,7 +894,7 @@ function playView(id) {
 /* ---------- result dialog ---------- */
 function shareText(p, pr) {
   const tiles = pr.runs.map((v) => tile(v, p.festive)).join('');
-  const name = p.kind === 'advent' ? `Codel 🎄 Door ${p.n}` : p.kind === 'campaign' ? `Codel season 1 · level ${p.n}` : `Codel ${p.date} ${p.tier}`;
+  const name = p.kind === 'advent' ? `Codel 🎄 Door ${p.n}` : p.kind === 'campaign' ? `Codel season 1 · level ${p.n}` : p.kind === 'lesson' ? `Codel learn · lesson ${p.n}` : `Codel ${p.date} ${p.tier}`;
   const golf = pr.best === 100 && pr.chars ? ` · ${pr.chars} chars` : '';
   return `${name} · ${tierName(pr.best, p.festive)}\n${tiles} ${pr.best}% in ${pr.runs.length}/${MAX_RUNS}${golf}\n${location.origin}${location.pathname}`;
 }
@@ -887,6 +917,10 @@ function nextLink(p) {
   if (p.kind === 'campaign') {
     const nx = CAMPAIGN.find((c) => c.n === p.n + 1);
     return nx && levelOpen(store, nx.n) ? btn(`level ${nx.n}`, () => { closeRes(); location.hash = `#/play/${campaignId(nx.n)}`; }, { primary: true }) : btn('campaign', () => { closeRes(); location.hash = '#/campaign'; });
+  }
+  if (p.kind === 'lesson') {
+    const nx = LESSONS.find((c) => c.n === p.n + 1);
+    return nx && lessonOpen(store, nx.n) ? btn(`lesson ${nx.n}`, () => { closeRes(); location.hash = `#/play/${lessonId(nx.n)}`; }, { primary: true }) : btn('learn', () => { closeRes(); location.hash = '#/learn'; });
   }
   if (p.kind === 'advent') {
     const nx = ADVENT.find((d) => d.n > p.n && doorOpen(d.n) && !store.progress[adventId(d.n)]?.done) || ADVENT.find((d) => doorOpen(d.n) && !store.progress[adventId(d.n)]?.done);
@@ -911,17 +945,20 @@ function versusEl(p, pr) {
     ` · you ${pr.best}% in ${pr.runs.length} vs ${c.nick} ${c.pct}% in ${c.runs}`);
 }
 function resultDialog(p, pr) {
+  if (p.kind === 'versus') return vsResultDialog(p, pr);
   const dlg = $('#resDlg'), body = $('#resBody');
   const text = shareText(p, pr);
   const big = h('pre', { class: 'bigscore', style: null, text: bigText(`${pr.best}%`) });
   big.style.fontSize = '10px';
   const s = pr.stats;
-  const camp = p.kind === 'campaign';
+  const camp = p.kind === 'campaign' || p.kind === 'lesson', isLesson = p.kind === 'lesson';
   const again = () => { pr.runs = []; pr.done = false; save(); closeRes(); route(); };
   const global = camp
     ? (pr.best >= CLEAR
-      ? h('div', {}, h('p', { class: 'acc3', text: `level cleared! +${25 + (pr.best === 100 ? 10 : 0)} ${BIT} bits` }),
-        p.n === CAMPAIGN.length ? h('p', { class: 'acc2', text: 'you finished the season 1 beta: arcade song, a badge and a title unlocked. see your profile.' }) : h('p', { class: 'small', text: `level ${p.n + 1} is open.` }),
+      ? h('div', {}, h('p', { class: 'acc3', text: `${isLesson ? 'lesson' : 'level'} cleared! +${isLesson ? 15 + (pr.best === 100 ? 5 : 0) : 25 + Math.floor(p.n / 2) + (pr.best === 100 ? 10 : 0)} ${BIT} bits` }),
+        isLesson ? h('p', { class: 'small', text: p.n === LESSONS.length ? 'that was the last beta lesson. you are ready for the campaign!' : `lesson ${p.n + 1} is open.` })
+          : p.n === 10 ? h('p', { class: 'acc2', text: 'chapter 1 cleared: arcade song, an avatar, a title and a badge unlocked. see your profile.' })
+          : h('p', { class: 'small', text: p.n % 10 === 0 ? `boss beaten! chapter ${p.chapter + 1} is open.` : `level ${p.n + 1} is open.` }),
         pr.best < 100 ? btn('go for 100%', again) : '')
       : h('div', {}, h('p', { class: 'acc', text: `${CLEAR}% clears the level. so close!` }), h('p', { class: 'small', text: 'read the lesson and the hint, then go again.' }), btn('try again', again, { primary: true })))
     : API_OFF
@@ -942,10 +979,10 @@ function resultDialog(p, pr) {
         h('div', { class: 'row' }, btn('SHARE', () => doShare(text), { primary: true }),
           btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% on ${p.kind === 'advent' ? `Codel door ${p.n}` : p.kind === 'campaign' ? `Codel level ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
           nextLink(p), btn('close', () => dlg.close()))),
-      h('div', {}, h('p', { class: 'acc', text: camp ? '# campaign' : '# global' }), global,
+      h('div', {}, h('p', { class: 'acc', text: camp ? (isLesson ? '# learn' : '# campaign') : '# global' }), global,
         pr.best < 100 && p.hint ? h('p', { class: 'hint', text: `hint for next time: ${p.hint}` }) : '',
         h('details', { class: 'peek' }, h('summary', { text: 'peek at the reference solution' }), h('pre', { text: p.src.replace(/^\(x, y(, W, H(, P)?)?\) =>\s*/, 'draw = (x, y) => ') })))));
-  body.replaceChildren(win(p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : camp ? `LEVEL ${p.n} · RESULT` : 'RESULT', inner, { cls: 'solid hot', right: p.title }));
+  body.replaceChildren(win(p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : camp ? `${isLesson ? 'LESSON' : 'LEVEL'} ${p.n} · RESULT` : 'RESULT', inner, { cls: 'solid hot', right: p.title }));
   if (!dlg.open) dlg.showModal();
 }
 
@@ -1077,7 +1114,7 @@ sandbox: no network, no storage, no cookies. hung scripts are stopped.`;
 
 function studioView() {
   const festive = seasonal();
-  setTheme(festive, true); setNav('studio', 'studio');
+  setTheme(false, true); setNav('studio', 'studio');
   const st = store.studio;
   if (!st.v2) { st.v2 = 1; if (!st.code || st.code.includes('free roam: draw anything')) st.code = EXAMPLES.plasma; st.size = 1; }
   st.size = Math.min(SIZES.length - 1, st.size ?? 1);
@@ -1109,7 +1146,23 @@ function studioView() {
   const [wTheme] = themeFor(weekKey(today()));
   const enter = h('input', { type: 'checkbox', class: 'vh', 'aria-label': `Enter this week's challenge: ${wTheme}` });
   const enterLbl = h('label', { class: 'wkenter small', title: 'Entries show in the gallery under "this week". Most liked wins.' }, enter, h('span', { class: 'tick', 'aria-hidden': 'true' }), ` enter this week's challenge: `, h('b', { class: 'acc3', text: wTheme }));
-  const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), enterLbl, out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'public gallery' });
+  const sendBtn = btn('send to a friend', async () => {
+    const snap = await live.snap();
+    if (!snap.rows) return toast('run your code first');
+    if (snap.w > 48 || snap.h > 20) return toast('versus pictures are up to 48x20: pick a smaller canvas size');
+    const ink = snap.rows.join('').replace(/ /g, '').length, made = countChars(ed.ta.value), b = Math.max(30, Math.ceil(made * 1.5));
+    if (ink < 10) return toast('draw a bit more first');
+    if (b >= ink) return toast(`your code is long for this picture: their budget (${b}) would let them paste it in. make it shorter or the picture bigger`);
+    const url = `${location.origin}${location.pathname}#/vs/p/${b64e({ ...vsMe(), r: 1, title: (title.value.trim() || 'untitled').slice(0, 30), w: snap.w, h: snap.h, rows: snap.rows.join('\n'), made, b })}`;
+    copyLink(url, 'link copied: your friend has to match it in code');
+  }, { title: 'Send this picture as a versus challenge: your friend has to recreate it in code' });
+  const wallBtn = btn('save as wallpaper', async () => {
+    const snap = await live.snap();
+    if (!snap.rows) return toast('run your code first');
+    download(await asciiWallpaper(snap.rows), `codel-${(title.value.trim() || 'studio').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-3840x2160.png`);
+    toast('wallpaper saved: check your downloads');
+  }, { title: 'Download a 4K picture of your canvas to use as a desktop wallpaper' });
+  const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), h('div', { class: 'row' }, sendBtn, wallBtn), enterLbl, out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'public gallery' });
   const cBox = h('div', { class: 'livebox' }, live.el);
   const cWin = win('CANVAS', cBox, { right: `${size[0]}x${size[1]}`, foot: 'click to focus · keys, mouse, touch' });
   main.replaceChildren(h('div', { class: 'play studio' },
@@ -1154,16 +1207,25 @@ function artCard(a) {
   const tag = a.featured ? h('span', { class: 'feat', text: '★ featured' }) : likeB;
   const card = win(a.title, [box, h('div', { class: 'meta' }, h('span', { class: 'muted', text: `by ${a.nick}` }), h('span', { class: 'acts' }, tag, btn(a.featured ? '▶ run' : 'view', null, { href: `#/art/${a.id}`, cls: 'small' })))], { cls: 'art', right: `${a.w}x${a.h}` });
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target' }), a.w, a.h, { max: 9, min: 2 }));
+  // one click anywhere on the card opens it (and it starts running)
+  card.classList.add('clickable'); card.tabIndex = 0; card.setAttribute('role', 'link'); card.setAttribute('aria-label', `${a.title} by ${a.nick}`);
+  const go = (e) => { if (e.target.closest('button, a')) return; location.hash = `#/art/${a.id}`; };
+  card.addEventListener('click', go);
+  card.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });
+  galleryOrder.includes(a.id) || galleryOrder.push(a.id);
   return card;
 }
+/** The order pieces were shown in, so the art page can step to the previous / next one. */
+let galleryOrder = FEATURED.map((f) => f.id);
 async function galleryView(sort = 'new') {
   const festive = seasonal();
-  setTheme(festive, true); setNav('gallery', 'gallery'); setStatus('community gallery');
+  setTheme(false, true); setNav('gallery', 'gallery'); setStatus('community gallery');
   const list = h('div', { class: 'gallery' }, h('p', { class: 'loading', text: 'loading' }));
   const [wTheme, wDesc] = themeFor(weekKey(today()));
   const tabs = h('div', { class: 'row' }, btn('new', () => (location.hash = '#/gallery'), { cls: sort === 'new' ? 'on' : '' }), btn('top 30d', () => (location.hash = '#/gallery/top'), { cls: sort === 'top' ? 'on' : '' }),
     btn(`this week: ${wTheme}`, () => (location.hash = '#/gallery/week'), { cls: sort === 'week' ? 'on' : '' }), btn('make one', null, { href: '#/studio', primary: true }));
-  const w = win('GALLERY', list, { cls: 'scroll', right: 'made by players' });
+  galleryOrder = [];
+  const w = win('GALLERY', list, { cls: 'scroll', right: 'click a piece to play it' });
   w.style.flex = '1';
   main.replaceChildren(h('div', { class: 'page' }, tabs, w));
   const feat = [h('div', { class: 'ghd', text: '# featured · launch examples by the codel team · press run to play' }), ...FEATURED.map(artCard)];
@@ -1184,7 +1246,7 @@ async function galleryView(sort = 'new') {
 }
 async function artView(id) {
   const festive = seasonal();
-  setTheme(festive, true); setNav('gallery', `art-${id}`);
+  setTheme(false, true); setNav('gallery', `art-${id}`);
   main.replaceChildren(h('p', { class: 'loading', text: 'loading' }));
   const a = id.startsWith('f-') ? featuredById(id) : await api(`gallery/${id}`);
   if (!a || a.error) return notFound();
@@ -1211,12 +1273,19 @@ async function artView(id) {
     }
     live.run(a.code, a.w, a.h); setTimeout(() => live.focus(), 60);
   }, { primary: true, title: 'Runs this code in a locked sandbox: no network, no storage' });
-  const w = win(a.title, box, { right: `${a.w}x${a.h}`, foot: 'live code runs in a locked sandbox · no network · no storage' }); w.style.flex = '1';
+  const w = win(a.title, box, { right: `${a.w}x${a.h}`, foot: 'live code runs in a locked sandbox · no network · no storage · ← → next piece' }); w.style.flex = '1';
+  // step through the gallery without going back
+  const order = galleryOrder.length ? galleryOrder : FEATURED.map((f) => f.id), at = order.indexOf(String(a.id));
+  const step = (d) => { if (at < 0 || order.length < 2) return; location.hash = `#/art/${order[(at + d + order.length) % order.length]}`; };
+  const prevB = btn('< prev', () => step(-1)), nextB = btn('next >', () => step(1));
+  const keys = (e) => { if (e.target.closest?.('input, textarea, iframe') || $('dialog[open]')) return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); };
+  addEventListener('keydown', keys); onCleanup(() => removeEventListener('keydown', keys));
   main.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'row' }, btn('back', null, { href: '#/gallery' }), runB, ...(a.featured ? [] : [likeB]), remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${a.nick}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
+    h('div', { class: 'row' }, btn('gallery', null, { href: '#/gallery' }), at >= 0 ? prevB : '', at >= 0 ? nextB : '', runB, ...(a.featured ? [] : [likeB]), remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${a.nick}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
     w, out,
     h('details', { class: 'peek' }, h('summary', { text: 'view code' }), h('pre', { text: a.code }))));
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target', tint: true }), a.w, a.h));
+  setTimeout(() => { if (box.isConnected && !live) runB.click(); }, 350); // start it straight away: no extra click
 }
 
 /* ================================================================== */
@@ -1224,7 +1293,7 @@ async function artView(id) {
 /* ================================================================== */
 function statsView() {
   const festive = seasonal();
-  setTheme(festive, true); setNav('stats', 'stats');
+  setTheme(false, true); setNav('stats', 'stats');
   const st = streaks();
   setStatus(`player ${store.player.slice(0, 6)} · ${store.nick || 'anon'}`);
   const cell = (v, k) => h('div', {}, h('pre', { class: 'v', text: bigText(String(v)) }), h('div', { class: 'k', text: k }));
@@ -1307,6 +1376,25 @@ const b64d = (s) => { try { return JSON.parse(decodeURIComponent(escape(atob(s.r
 function download(blob, name) {
   const u = URL.createObjectURL(blob), a = h('a', { href: u, download: name });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+
+/** A 4K wallpaper of an ascii grid, in the current theme colours, centred on a dark background. */
+function asciiWallpaper(rows, W = 3840, H = 2160) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), cs = getComputedStyle(document.body);
+  g.fillStyle = '#04080f'; g.fillRect(0, 0, W, H);
+  const cols = Math.max(...rows.map((r) => r.length)), n = rows.length;
+  const font = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  g.font = `100px ${font}`; const cw = g.measureText('M').width / 100;
+  const size = Math.min((W * 0.8) / (cols * cw), (H * 0.8) / (n * 1.2));
+  g.font = `${size}px ${font}`; g.textBaseline = 'top';
+  const x0 = (W - cols * cw * size) / 2, y0 = (H - n * size * 1.2) / 2;
+  g.fillStyle = cs.getPropertyValue('--acc').trim() || '#00d4ff';
+  g.shadowColor = g.fillStyle; g.shadowBlur = size * 0.4;
+  rows.forEach((r, y) => g.fillText(r, x0, y0 + y * size * 1.2));
+  g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.18)'; g.font = `${Math.round(H / 60)}px ${font}`;
+  g.fillText('codel', W - H / 60 * 5, H - H / 60 * 2);
+  return new Promise((res) => c.toBlob(res, 'image/png'));
 }
 
 function zenView(shared) {
@@ -1502,38 +1590,65 @@ PI TAU   + - * / % ** < > == ? : && ||` })));
   onCleanup(() => { removeEventListener('pointermove', wake); removeEventListener('keydown', keys); clearTimeout(idle); document.body.classList.remove('zen'); plasma.setZen(null); });
 }
 
-/* ---------- campaign: season 1, 700 levels. the 5-level beta is open, the rest is locked ---------- */
-function campaignView() {
-  setTheme(false, true); setNav('campaign', 'campaign'); setStatus(`season ${SEASON.n} · beta`);
+/* ---------- campaign: season 1, 100 levels in 10 chapters. every 10th level is a boss ---------- */
+function campaignView(chArg) {
+  setTheme(false, true); setNav('campaign', 'campaign');
   const done = CAMPAIGN.filter((c) => cleared(store, c.n)).length;
-  const levels = h('div', { class: 'clevels' }, ...CAMPAIGN.map((c) => {
-    const id = campaignId(c.n), pr = store.progress[id], open = levelOpen(store, c.n), ok = cleared(store, c.n);
+  const nextN = (CAMPAIGN.find((c) => !cleared(store, c.n)) || CAMPAIGN[CAMPAIGN.length - 1] || { n: 1 }).n;
+  const cur = Math.min(CHAPTERS.length || 1, Math.max(1, +chArg || Math.ceil(nextN / 10)));
+  setStatus(`season ${SEASON.n} · ${done}/${SEASON.levels}`);
+  const chap = CHAPTERS[cur - 1];
+  const levelsOf = CAMPAIGN.filter((c) => c.chapter === cur);
+  const levels = h('div', { class: 'clevels' }, ...levelsOf.map((c) => {
+    const id = campaignId(c.n), pr = store.progress[id], open = levelOpen(store, c.n), ok = cleared(store, c.n), boss = c.n % 10 === 0;
     const state = ok ? (pr.best === 100 ? '★ 100%' : `✓ ${pr.best}%`) : open ? (pr && pr.runs.length ? `${pr.best}% · go again` : '▶ play') : '· locked';
-    const inner = [h('span', { class: 'cnum', text: String(c.n).padStart(3, '0') }), h('span', { class: 'ctitle', text: c.title }), h('span', { class: `cstate ${ok ? 'ok' : open ? 'open' : ''}`, text: state })];
-    return open ? h('a', { class: 'clevel', href: `#/play/${id}` }, ...inner) : h('div', { class: 'clevel locked', title: 'clear the level before it first' }, ...inner);
+    const inner = [h('span', { class: 'cnum', text: String(c.n).padStart(3, '0') }), h('span', { class: 'ctitle' }, c.title, boss ? h('span', { class: 'boss', text: ' BOSS' }) : '', c.budget ? h('span', { class: 'muted small', text: `  ${c.budget}ch` }) : ''), h('span', { class: `cstate ${ok ? 'ok' : open ? 'open' : ''}`, text: state })];
+    return open ? h('a', { class: `clevel ${boss ? 'cboss' : ''}`, href: `#/play/${id}` }, ...inner) : h('div', { class: `clevel locked ${boss ? 'cboss' : ''}` }, ...inner);
   }));
-  // the whole season as a map: one cell per level
-  // the whole season as a map: one cell per level, two rows per chapter
-  const beta = CAMPAIGN.map((c) => h('span', { class: cleared(store, c.n) ? 'acc3' : levelOpen(store, c.n) ? 'acc' : 'muted', text: cleared(store, c.n) ? '█' : levelOpen(store, c.n) ? '▓' : '░' }));
-  const rest = [];
-  for (let i = SEASON.beta; i < SEASON.levels; i++) rest.push((i % 50 === 0 ? '\n' : '') + '·');
-  const map = h('pre', { class: 'cmap', 'aria-label': `season map: ${done} of ${SEASON.levels} levels cleared` }, ...beta, rest.join(''));
-  const chapters = h('div', { class: 'cchap' }, ...CHAPTERS.map(([a, b, name, what], i) => h('div', { class: i ? 'muted' : '' },
-    h('span', { class: 'acc2', text: `${String(a).padStart(3, '0')}-${b} ` }), h('b', { text: name }), h('span', { class: 'muted', text: ` · ${what}` }), i ? h('span', { class: 'lk', text: ' ·lock' }) : h('span', { class: 'acc3', text: ' · beta open' }))));
+  // the season map: one cell per level, a row per chapter, click a row to see it
+  const map = h('div', { class: 'cmap' }, ...Array.from({ length: 10 }, (_, i) => {
+    const ch = CHAPTERS[i], n0 = i * 10;
+    const cells = Array.from({ length: 10 }, (_, j) => {
+      const n = n0 + j + 1, built = n <= CAMPAIGN.length;
+      return h('span', { class: !built ? 'cm-soon' : cleared(store, n) ? 'acc3' : levelOpen(store, n) ? 'acc' : 'cm-lock', text: !built ? '·' : cleared(store, n) ? '█' : levelOpen(store, n) ? '▓' : '░' });
+    });
+    const label = h('span', { class: 'cm-name', text: ch ? ch.name : 'coming soon' });
+    const row = [h('span', { class: 'cm-n', text: `${String(n0 + 1).padStart(3, '0')} ` }), ...cells, ' ', label];
+    return ch ? h('a', { class: `cm-row ${i + 1 === cur ? 'on' : ''}`, href: `#/campaign/${i + 1}` }, ...row) : h('div', { class: 'cm-row soon' }, ...row);
+  }));
   main.replaceChildren(h('div', { class: 'page campaign' },
-    win(`SEASON ${SEASON.n}`, [
-      h('pre', { class: 'acc ctitlebig', 'aria-hidden': 'true', text: bigText('700') }),
-      h('p', {}, h('b', { text: `${SEASON.levels} levels` }), ' from your very first line of code to big ascii art. every level teaches one idea. no coding experience needed.'),
-      h('p', { class: 'small' }, 'the full season opens soon. ', h('span', { class: 'acc3', text: 'the beta is open now:' }), ` ${done}/${SEASON.beta} cleared.`),
+    win(`CHAPTER ${cur} · ${chap ? chap.name.toUpperCase() : ''}`, [
+      h('p', { class: 'muted', text: chap ? chap.about : '' }),
       levels,
-      h('p', { class: 'small muted', text: `clear a level with ${CLEAR}%+ to open the next. each clear: +25 ${BIT}, 100%: +10 more. finish the beta: a badge, a title and the arcade song.` }),
-    ], { cls: 'solid', right: 'beta' }),
-    win('SEASON MAP', [map, chapters], { right: `${done}/${SEASON.levels}` })));
+      h('div', { class: 'row' },
+        cur > 1 ? btn('< chapter', null, { href: `#/campaign/${cur - 1}` }) : '',
+        cur < CHAPTERS.length ? btn('chapter >', null, { href: `#/campaign/${cur + 1}` }) : ''),
+      h('p', { class: 'small muted', text: `${CLEAR}%+ clears a level and opens the next. later levels have a character budget: too small to paste the picture in, so you have to find the rule.` }),
+    ], { cls: 'solid', right: `levels ${(cur - 1) * 10 + 1}-${cur * 10}` }),
+    win(`SEASON ${SEASON.n}`, [
+      h('p', {}, h('b', { text: `${SEASON.levels} levels` }), ', 10 chapters, a boss every 10. from your first line of code to level 100, which is brutal.'),
+      map,
+      h('p', { class: 'small muted', text: `each clear: 25 ${BIT} + more the higher you go, +10 for 100%. chapter 1: the arcade song. level 50 and 100 unlock legendary gear.` }),
+      CAMPAIGN.length < SEASON.levels ? h('p', { class: 'small acc2', text: `levels ${CAMPAIGN.length + 1}-${SEASON.levels} are on the way.` }) : '',
+    ], { right: `${done}/${SEASON.levels}` })));
 }
 
-/* ---------- shop: 6 items, new stock every day at midnight ---------- */
+/* ---------- shop: a featured piece + 8 daily items, new stock every day at midnight ---------- */
+const eqItem = (slot, fallback) => { const R = rewards(), id = (store.equip || {})[slot]; return item(id) && R.has(id) ? item(id) : item(fallback); };
+/** Paint an element with a colour item (plain colour or an animated special). */
+function paint(el, it) { if (!it) return el; if (it.css) el.classList.add(it.css); else el.style.color = it.hex; return el; }
+/** Your avatar inside your frame, in your colour. Pass overrides to preview a single item. */
+function avatarEl(o = {}) {
+  const av = o.avatar || eqItem('avatar', 'av-smile'), fr = o.frame || eqItem('frame', 'fr-plain'), col = o.acolor || eqItem('acolor', 'ac-white');
+  const [tl, t, tr, r, bl, b, br, l] = [...fr.chars], g = av.glyph, n = [...g].length + 2;
+  const box = h('pre', { class: 'avbox' }, h('span', { class: 'avf', text: `${tl}${t.repeat(n)}${tr}\n${l} ` }), paint(h('span', { class: 'avg', text: g }), col), h('span', { class: 'avf', text: ` ${r}\n${bl}${b.repeat(n)}${br}` }));
+  return box;
+}
 function itemPreview(it) {
-  if (it.type === 'avatar') return h('span', { class: 'iprev acc', text: it.glyph });
+  if (it.type === 'avatar') return avatarEl({ avatar: it });
+  if (it.type === 'frame') return avatarEl({ frame: it });
+  if (it.type === 'acolor') return avatarEl({ acolor: it });
+  if (it.type === 'ncolor') return paint(h('b', { class: 'iprev', text: store.nick || 'your name' }), it);
   if (it.type === 'title') return h('span', { class: 'iprev acc2', text: `"${it.name}"` });
   if (it.type === 'theme') return h('span', { class: 'iprev', color: it.hex, text: '██████' });
   if (it.type === 'song') return h('span', { class: 'iprev acc', text: '♪ ♫ ♪' });
@@ -1551,89 +1666,286 @@ function buy(it, cost) {
   const R = rewards();
   if (R.has(it.id)) return toast('you already have it');
   if (R.w.balance < cost) return toast(`not enough bits: you need ${cost - R.w.balance} more`);
-  if (!confirm(`Buy ${it.name} for ${cost} ${BIT}?`)) return;
+  if (!confirm(`Buy ${it.name} (${TYPE_ONE[it.type]}) for ${cost} ${BIT}?`)) return;
   (store.owned ||= {})[it.id] = cost; save();
-  toast(`${it.name} is yours`);
-  if (it.type === 'theme') { store.ctheme = it.name; save(); setTheme(false, true); }
+  equipItem(it, true);
+  toast(`${it.name} is yours, and it's on`);
   route();
+}
+/** Put an owned item on. */
+function equipItem(it, quiet) {
+  const eq = (store.equip ||= {});
+  if (['avatar', 'acolor', 'ncolor', 'frame', 'title'].includes(it.type)) eq[it.type] = it.id;
+  else if (it.type === 'song') { store.song = it.song; music.setSong(songFor(document.body.classList.contains('xmas'))); showMusic(); }
+  else if (it.type === 'theme') { store.ctheme = it.name; setTheme(false, true); }
+  else if (it.type === 'zen') { store.zenCfg = { ...(store.zenCfg || {}), mirror: 0, snow: false, scale: 1, contrast: 1, ...it.look }; if (!quiet) location.hash = '#/zen'; }
+  save();
+}
+function shopCard(it, R, big) {
+  const own = R.has(it.id);
+  return win(big ? `FEATURED · ${TYPE_ONE[it.type].toUpperCase()}` : TYPE_ONE[it.type].toUpperCase(), [
+    h('div', { class: 'ibox' }, itemPreview(it)),
+    h('div', { class: 'iname' }, h('b', { text: it.name }), ' ', h('span', { class: `rar r-${it.rarity}`, text: it.rarity }), it.sale ? h('span', { class: 'sale', text: ' -40% today' }) : ''),
+    h('div', { class: 'row' },
+      own ? h('span', { class: 'acc3', text: '✓ owned' }) : btn(`${it.cost} ${BIT}`, () => buy(it, it.cost), { primary: R.w.balance >= it.cost, title: `buy for ${it.cost} bits` }),
+      it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''),
+  ], { cls: `shopitem ${big ? 'featured' : ''} r-${it.rarity} ${own ? 'owned' : ''}`, right: it.sale ? 'sale' : big ? 'today only' : '' });
 }
 function shopView() {
   setTheme(false, true); setNav('shop', 'shop'); setStatus('new stock every day at midnight');
-  const R = rewards(), stock = shopFor(today());
+  const R = rewards(), { featured, daily } = shopFor(today());
   const clock = h('span', { class: 'acc2' }); countdownTo(clock, { big: false });
-  const cards = h('div', { class: 'shopgrid' }, ...stock.map((it) => {
-    const own = R.has(it.id);
-    return win(TYPE_NAMES[it.type].replace(/s$/, '').toUpperCase(), [
-      h('div', { class: 'ibox' }, itemPreview(it)),
-      h('div', { class: 'iname' }, h('b', { text: it.name }), it.sale ? h('span', { class: 'sale', text: ' -40% today' }) : ''),
-      h('div', { class: 'row' },
-        own ? h('span', { class: 'acc3', text: '✓ owned' }) : btn(`${it.cost} ${BIT}`, () => buy(it, it.cost), { primary: R.w.balance >= it.cost, title: `buy for ${it.cost} bits` }),
-        it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''),
-    ], { cls: `shopitem ${own ? 'owned' : ''}`, right: it.sale ? 'sale' : '' });
-  }));
+  const ownedN = ITEMS.filter((i) => R.has(i.id)).length;
   main.replaceChildren(h('div', { class: 'page shop' },
+    pageHead('SHOP', `> ${daily.length + 1} drops today · spend the bits you earn by coding`),
     win('SHOP', [
       h('div', { class: 'shophead' },
-        h('div', {}, h('span', { class: 'muted', text: 'your bits ' }), h('b', { class: 'acc bits', text: `${BIT} ${R.w.balance}` })),
+        h('div', {}, h('span', { class: 'muted', text: 'your bits ' }), h('b', { class: 'acc bits', text: `${BIT} ${R.w.balance}` }), h('span', { class: 'muted small', text: `  ·  collection ${ownedN}/${ITEMS.length}` })),
         h('div', {}, h('span', { class: 'muted', text: 'new stock in ' }), clock)),
-      cards,
+      h('div', { class: 'shoplay' }, shopCard(featured, R, true), h('div', { class: 'shopgrid' }, ...daily.map((it) => shopCard(it, R)))),
       h('details', { class: 'zhow' }, h('summary', { text: 'how do I earn bits?' }), h('pre', { class: 'small zref', text:
 `welcome gift                  ${BIT} 100
 finish a puzzle               ${BIT} 1 per 10%
 100% on a puzzle              ${BIT} +10
 advent door                   ${BIT} +5
-clear a campaign level        ${BIT} 25 (+10 for 100%)
+clear a campaign level        ${BIT} 25 + level/2 (+10 for 100%)
+win a versus round            ${BIT} 15
 every badge                   ${BIT} ${BADGE_BITS}
 draw mode (no code)           half bits` })),
     ], { cls: 'solid', right: today() })));
+}
+
+
+/* ---------- page headers: a glowing block-letter title like the home logo ---------- */
+const BLK = {
+  S: ['████', '█   ', '████', '   █', '████'], H: ['█  █', '█  █', '████', '█  █', '█  █'], O: ['████', '█  █', '█  █', '█  █', '████'],
+  P: ['████', '█  █', '████', '█   ', '█   '], R: ['███ ', '█  █', '███ ', '█ █ ', '█  █'], F: ['████', '█   ', '███ ', '█   ', '█   '],
+  I: ['███', ' █ ', ' █ ', ' █ ', '███'], L: ['█   ', '█   ', '█   ', '█   ', '████'], E: ['████', '█   ', '███ ', '█   ', '████'],
+  V: ['█   █', '█   █', '█   █', ' █ █ ', '  █  '], U: ['█  █', '█  █', '█  █', '█  █', '████'],
+};
+function pageHead(word, tagline, extra) {
+  const rows = [0, 1, 2, 3, 4].map((r) => [...word].map((c) => BLK[c][r]).join('  '));
+  const tag = h('p', { class: 'tagline acc2' });
+  const el = h('header', { class: 'pagehead' }, h('pre', { class: 'logo phlogo', 'aria-label': word.toLowerCase(), text: rows.join('\n') }), tag, extra || '');
+  typeInto(tag, tagline);
+  return el;
 }
 
 /* ---------- profile: who you are, what you have earned ---------- */
 function profileView() {
   setTheme(false, true); setNav('profile', 'profile'); setStatus('your profile');
   const R = rewards(), st = streaks();
-  const eq = (store.equip ||= {});
-  const avatar = item(eq.avatar) && R.has(eq.avatar) ? item(eq.avatar) : item('av-smile');
-  const title = item(eq.title) && R.has(eq.title) ? item(eq.title) : item('ti-new');
-  const nick = h('input', { class: 'zin', maxlength: 16, value: store.nick || '', placeholder: 'leaderboard name', spellcheck: 'false', 'aria-label': 'Leaderboard name' });
+  const title = eqItem('title', 'ti-new'), ncol = eqItem('ncolor', 'nc-white');
+  const nick = h('input', { class: 'zin pnick', maxlength: 16, value: store.nick || '', placeholder: 'leaderboard name', spellcheck: 'false', 'aria-label': 'Leaderboard name' });
+  paint(nick, ncol);
   nick.addEventListener('change', () => { store.nick = nick.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nick.value = store.nick; save(); toast(store.nick ? `hi, ${store.nick}` : 'name cleared'); });
   const doors = ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length;
   const camp = CAMPAIGN.filter((c) => cleared(store, c.n)).length;
+  const idTxt = `#${store.fid}`;
   const card = win('PROFILE', [
     h('div', { class: 'pcard' },
-      h('pre', { class: 'pav acc', text: avatar.glyph }),
+      avatarEl(),
       h('div', {},
-        h('div', { class: 'row' }, h('span', { class: 'muted', text: 'name ' }), nick),
+        h('div', { class: 'row' }, nick),
         h('div', { class: 'acc2', text: title.name }),
-        h('div', { class: 'muted small', text: `player #${store.player.slice(0, 8)} · saved on this device` }),
-        h('div', { class: 'bits', html: null }, h('b', { class: 'acc', text: `${BIT} ${R.w.balance}` }), h('span', { class: 'muted small', text: ` bits · ${R.w.earned} earned, ${R.w.spent} spent` })))),
+        h('div', { class: 'muted small' }, `player ${idTxt} · `, h('button', { type: 'button', class: 'linkish', text: 'copy my versus link', onclick: () => copyLink(vsInviteUrl()) })),
+        h('div', { class: 'bits' }, h('b', { class: 'acc', text: `${BIT} ${R.w.balance}` }), h('span', { class: 'muted small', text: ` bits · ${R.w.earned} earned, ${R.w.spent} spent` })))),
     h('pre', { class: 'pstats', text:
 `solved   ${String(st.solved).padStart(4)}     perfect  ${String(st.perfect).padStart(4)}
 streak   ${String(st.cur).padStart(4)}     best     ${String(st.best).padStart(4)}
-doors    ${String(doors).padStart(2)}/25     campaign ${String(camp).padStart(2)}/${SEASON.beta}` }),
-    h('div', { class: 'row' }, btn('shop', null, { href: '#/shop', primary: true }), btn('campaign', null, { href: '#/campaign' })),
+doors    ${String(doors).padStart(2)}/25     campaign ${String(camp).padStart(3)}/${CAMPAIGN.length}` }),
+    h('div', { class: 'row' }, btn('shop', null, { href: '#/shop', primary: true }), btn('campaign', null, { href: '#/campaign' }), btn('versus', null, { href: '#/versus' })),
   ], { cls: 'solid', right: `${R.badges.size}/${BADGES.length} badges` });
   const badges = win('BADGES', h('div', { class: 'badges' }, ...BADGES.map((b) => {
     const got = R.badges.has(b.id);
     return h('div', { class: `badge ${got ? 'got' : ''}`, title: `${b.name}: ${b.how}` },
       h('span', { class: 'bglyph', text: `[${b.glyph}]` }), h('span', { class: 'bname', text: b.name }), h('span', { class: 'bhow small', text: got ? `+${BADGE_BITS} ${BIT}` : b.how }));
   })), { right: `+${BADGE_BITS} ${BIT} each` });
-  // collection: everything you own, tap to use it
-  const equip = (it) => {
-    if (it.type === 'avatar' || it.type === 'title') { eq[it.type] = it.id; save(); route(); }
-    else if (it.type === 'song') { store.song = it.song; save(); setTheme(document.body.classList.contains('xmas'), true); showMusic(); toast(`♪ ${it.name}`); route(); }
-    else if (it.type === 'theme') { store.ctheme = it.name; save(); setTheme(false, true); route(); }
-    else if (it.type === 'zen') { store.zenCfg = { ...(store.zenCfg || {}), mirror: 0, snow: false, ...it.look }; save(); location.hash = '#/zen'; }
+  // collection: what you own, tap to use it
+  const inUse = (it) => {
+    const eq = store.equip || {};
+    if (['avatar', 'acolor', 'ncolor', 'frame', 'title'].includes(it.type)) return (eq[it.type] && R.has(eq[it.type]) ? eq[it.type] : { avatar: 'av-smile', acolor: 'ac-white', ncolor: 'nc-white', frame: 'fr-plain', title: 'ti-new' }[it.type]) === it.id;
+    if (it.type === 'song') return (store.song || 'auto') === it.song;
+    if (it.type === 'theme') return store.ctheme === it.name;
+    return false;
   };
-  const inUse = (it) => (it.type === 'avatar' ? avatar.id === it.id : it.type === 'title' ? title.id === it.id : it.type === 'song' ? (store.song || 'auto') === it.song : it.type === 'theme' ? store.ctheme === it.name : false);
-  const coll = win('COLLECTION', h('div', { class: 'coll' }, ...Object.entries(TYPE_NAMES).map(([type, label]) => h('div', { class: 'zrow' },
-    h('span', { class: 'zlab', text: label }),
-    h('div', { class: 'zchips' }, ...ITEMS.filter((i) => i.type === type).map((it) => {
-      const own = R.has(it.id);
-      const lab = it.type === 'avatar' ? it.glyph : it.name;
-      return h('button', { type: 'button', class: own ? '' : 'nown', 'aria-pressed': String(own && inUse(it)), title: own ? `use ${it.name}` : it.unlock ? `unlock: ${BADGES.find((b) => b.id === it.unlock).how}` : `in the shop some days (${it.price} bits)`, text: own ? lab : `${lab}·lock`, onclick: () => (own ? equip(it) : toast(it.unlock ? `unlock it: ${BADGES.find((b) => b.id === it.unlock).how}` : 'look out for it in the shop')) });
-    }))))), { right: 'tap to use' });
-  main.replaceChildren(h('div', { class: 'page profile' }, h('div', { class: 'pcol' }, card, coll), badges));
+  const coll = win('COLLECTION', h('div', { class: 'coll' }, ...Object.entries(TYPE_NAMES).map(([type, label]) => {
+    const all = ITEMS.filter((i) => i.type === type), mine = all.filter((i) => R.has(i.id));
+    return h('div', { class: 'zrow' },
+      h('span', { class: 'zlab', text: label }),
+      h('div', { class: 'zchips' }, ...mine.map((it) => {
+        const b = h('button', { type: 'button', 'aria-pressed': String(inUse(it)), title: `use ${it.name}`, text: it.type === 'avatar' ? it.glyph : it.name, onclick: () => { equipItem(it); toast(`${it.name} on`); route(); } });
+        if (it.type === 'acolor' || it.type === 'ncolor') paint(b, it);
+        return b;
+      }), all.length > mine.length ? h('a', { class: 'more', href: '#/shop', text: `+${all.length - mine.length} more` }) : ''));
+  })), { right: 'tap to use' });
+  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.length} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), badges));
+}
+
+/* ---------- versus: take turns with a friend, by link (no server needed) ----------
+   You make a picture with code. Your char count sets their budget (x1.5), so it can't be pasted in.
+   They try to match it: 80%+ wins them the round, less wins it for you. Then they make one for you.
+   store.vs[friendId] = { n, a, me, them, rounds, pending (their picture for you), res (your last result to send), sent, t } */
+const vsMe = () => ({ id: store.fid, n: store.nick || '', a: eqItem('avatar', 'av-smile').glyph });
+const vsFriend = (id) => ((store.vs ||= {})[id] ||= { n: '', a: '(^_^)', me: 0, them: 0, rounds: 0, t: Date.now() });
+const vsInviteUrl = () => `${location.origin}${location.pathname}#/vs/i/${b64e({ ...vsMe() })}`;
+async function copyLink(url, msg = 'link copied: send it to your friend') {
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ url }); return; }
+    await navigator.clipboard.writeText(url); toast(msg);
+  } catch (e) { if (e.name !== 'AbortError') prompt('copy this link', url); }
+}
+const cleanVsId = (v) => String(v || '').replace(/[^a-z0-9]/g, '').slice(0, 10);
+const cleanVsNick = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+/** Remember who sent a link: name and avatar (shown only as text). */
+function vsMeet(from) {
+  const id = cleanVsId(from.id);
+  if (!id || id === store.fid) return null;
+  const f = vsFriend(id);
+  f.n = cleanVsNick(from.n) || f.n; f.a = String(from.a || f.a).slice(0, 16); f.t = Date.now();
+  return id;
+}
+function vsPuzzle(pid) {
+  const [, fid, round] = /^vs-([a-z0-9]{10})-(\d+)$/.exec(pid) || [];
+  const f = fid && (store.vs || {})[fid], d = f && f.pending;
+  if (!d || +round !== d.r) return null;
+  return {
+    id: pid, kind: 'versus', fid, round: d.r, from: { n: f.n }, title: d.title, w: d.w, h: d.h, date: '2000-01-01', festive: false,
+    hint: '', made: d.made, budget: d.b, desc: `versus · round ${d.r}`, label: `vs ${f.n}`,
+    draw: (x, y) => d.rows[y][x], src: '// their code stays secret', rows: d.rows,
+  };
+}
+/** Score a finished versus round from my side, then it's my turn to make one. */
+function vsScored(p, pct) {
+  const f = vsFriend(p.fid);
+  if (f.res && f.res.r === p.round) return; // already scored
+  if (pct >= 80) f.me++; else f.them++;
+  f.rounds++; f.res = { r: p.round, pct }; f.pending = null; f.t = Date.now();
+  save();
+}
+function vsResultDialog(p, pr) {
+  const dlg = $('#resDlg'), f = vsFriend(p.fid), won = pr.best >= 80;
+  $('#resBody').replaceChildren(win(`VERSUS · ROUND ${p.round}`, h('div', {},
+    h('pre', { class: 'bigscore', text: bigText(`${pr.best}%`) }),
+    h('p', { class: won ? 'acc3' : 'acc', text: won ? `you matched it! round to you. +15 ${BIT}` : `${f.n || 'they'} stumped you. round to them.` }),
+    h('pre', { class: 'vsscore', text: `you ${f.me}  -  ${f.them} ${f.n || 'them'}` }),
+    h('p', { text: 'now it\'s your turn: make a picture for them. your score goes with it.' }),
+    h('div', { class: 'row' }, btn('make my picture', () => { closeRes(); location.hash = `#/vs/make/${p.fid}`; }, { primary: true }), btn('versus', () => { closeRes(); location.hash = '#/versus'; })),
+  ), { cls: 'solid hot', right: p.title }));
+  if (!dlg.open) dlg.showModal();
+}
+/** Opening a link: an invite (#/vs/i/..) or a turn (#/vs/p/..). */
+function vsOpen(kind, payload) {
+  const d = b64d(payload || '');
+  if (!d || typeof d !== 'object') { toast('that versus link is broken'); location.hash = '#/versus'; return; }
+  const id = vsMeet(d);
+  if (!id) { toast(d.id === store.fid ? 'that is your own link: send it to a friend' : 'that versus link is broken'); location.hash = '#/versus'; return; }
+  const f = vsFriend(id);
+  if (kind === 'p') {
+    const w = Math.floor(+d.w), hh = Math.floor(+d.h), rows = String(d.rows || '').split('\n');
+    const ok = w >= 6 && w <= 48 && hh >= 3 && hh <= 20 && rows.length === hh && rows.every((r) => r.length === w && /^[\x20-\x7e]*$/.test(r));
+    if (!ok) { toast('that versus picture is broken'); location.hash = '#/versus'; return; }
+    const r = Math.max(1, Math.floor(+d.r) || 1);
+    if (!f.pending || f.pending.r !== r) {
+      // their result on my last picture, and the score as they see it
+      if (Number.isFinite(+d.me) && Number.isFinite(+d.you)) { f.them = Math.max(0, Math.floor(+d.me)); f.me = Math.max(0, Math.floor(+d.you)); }
+      if (d.res && Number.isFinite(+d.res.pct)) f.lastTheirs = { r: +d.res.r, pct: Math.floor(+d.res.pct) };
+      f.pending = { r, title: String(d.title || 'untitled').slice(0, 30), w, h: hh, rows, made: Math.floor(+d.made) || 0, b: Math.max(30, Math.min(MAX_CODE, Math.floor(+d.b) || 60)) };
+      f.res = null; f.sent = null;
+    }
+    save();
+    location.hash = '#/versus';
+    toast(`${f.n || 'a friend'} sent you a picture: your turn!`);
+    return;
+  }
+  save(); toast(`${f.n || 'your friend'} is on your versus list`);
+  location.hash = '#/versus';
+}
+function versusView() {
+  setTheme(false, true); setNav('versus', 'versus'); setStatus('versus · take turns with friends');
+  const list = Object.entries(store.vs || {}).sort((a, b) => b[1].t - a[1].t);
+  const rows = list.map(([id, f]) => {
+    const status = f.pending ? h('span', { class: 'acc3', text: `your turn: match "${f.pending.title}"` })
+      : f.sent ? h('span', { class: 'muted', text: `waiting for ${f.n || 'them'}` })
+        : h('span', { class: 'acc', text: 'your turn: make a picture' });
+    const act = f.pending ? btn('play', null, { href: `#/play/vs-${id}-${f.pending.r}`, primary: true })
+      : f.sent ? btn('resend link', () => copyLink(f.sent))
+        : btn('make', null, { href: `#/vs/make/${id}`, primary: true });
+    return h('div', { class: 'vsrow' },
+      h('span', { class: 'acc vsav', text: f.a }),
+      h('div', { class: 'vsname' }, h('b', { text: f.n || 'friend' }), h('span', { class: 'muted small', text: ` #${id}` }), h('div', { class: 'small' }, status)),
+      h('pre', { class: 'vsscore', text: `${f.me} - ${f.them}` }),
+      act);
+  });
+  main.replaceChildren(h('div', { class: 'page campaign' },
+    pageHead('VERSUS', '> code a picture · send the link · they try to match it'),
+    win('VERSUS', [
+      h('p', {}, 'Duel your friends, one turn each. ', h('b', { text: 'make a picture with code' }), ', send the link. they get 6 runs to match it, with 1.5x your char count as their budget. 80% wins them the round, less wins it for you. then they send you one back.'),
+      rows.length ? h('div', { class: 'vslist' }, ...rows) : h('p', { class: 'muted', text: 'no friends yet. send your invite link, or make a picture and send it to anyone.' }),
+      h('div', { class: 'row' }, btn('copy my invite link', () => copyLink(vsInviteUrl()), { primary: !rows.length }), btn('make a picture for anyone', null, { href: '#/vs/make/new' })),
+    ], { cls: 'solid', right: `${rows.length} friend${rows.length === 1 ? '' : 's'}` }),
+    win('YOU', [
+      h('div', { class: 'pcard' }, avatarEl(), h('div', {}, h('b', { text: store.nick || 'no name yet' }), h('div', { class: 'muted small', text: `friend id #${store.fid}` }), store.nick ? '' : h('a', { href: '#/profile', class: 'small', text: 'set your name so friends know it is you' }))),
+      h('p', { class: 'acc2', text: '# groups' }),
+      h('p', { class: 'muted small', text: 'group duels and a friends leaderboard come with online play. for now every duel is between two people, by link.' }),
+    ], { right: 'profile' })));
+}
+const VS_SIZES = [['small', 24, 8], ['medium', 32, 12], ['large', 40, 16]];
+function vsMakeView(fid) {
+  setTheme(false, true); setNav('versus', 'versus');
+  const f = fid !== 'new' && (store.vs || {})[fid];
+  if (fid !== 'new' && !f) return notFound();
+  setStatus(f ? `make a picture for ${f.n || 'your friend'}` : 'make a picture for anyone');
+  const draft = (store.vsDraft ||= { size: 1, title: '', code: `// make a picture for ${f ? f.n || 'your friend' : 'a friend'} to match.\n// your char count x1.5 becomes their budget: clever + short = hard to beat.\nfunction draw(x, y) {\n  return (x * y) % 7 == 0 ? '#' : ' '\n}\n` });
+  let rows = null, made = 0;
+  const [, W, H] = VS_SIZES[draft.size];
+  const sizes = h('div', { class: 'zchips' }, ...VS_SIZES.map(([n, w, hh], i) => h('button', { type: 'button', text: `${n} ${w}x${hh}`, 'aria-pressed': String(i === draft.size), onclick: () => { draft.size = i; save(); route(); } })));
+  const title = h('input', { class: 'zin', maxlength: 30, value: draft.title, placeholder: 'give it a name', 'aria-label': 'Picture name', oninput: () => { draft.title = title.value; save(); } });
+  const preview = h('div', {}, h('p', { class: 'muted', text: 'press RUN to see your picture.' }));
+  const info = h('span', { class: 'muted small' });
+  const sendBtn = btn('send to ' + (f ? f.n || 'friend' : 'a friend'), () => send(), { primary: true });
+  sendBtn.disabled = true;
+  const ed = codeEditor(draft.code, { onRun: () => run(), onChange: (v) => { draft.code = v; save(); rows = null; sendBtn.disabled = true; info.textContent = `${countChars(v)} chars`; } });
+  info.textContent = `${countChars(draft.code)} chars`;
+  async function run() {
+    const code = ed.ta.value;
+    const r = await runCode(code, W, H);
+    if (!r.ok) { preview.replaceChildren(h('p', { class: 'err', text: `error: ${r.error}` })); return; }
+    const ink = r.rows.join('').replace(/ /g, '').length;
+    made = countChars(code);
+    const budget = Math.max(30, Math.ceil(made * 1.5));
+    preview.replaceChildren(gridEl(r.rows, { tint: true }));
+    if (ink < 10) { info.textContent = 'draw a bit more (10+ cells)'; return; }
+    if (budget >= ink) { info.textContent = `${made} chars: their budget (${budget}) would let them paste it in. make it bigger or the code shorter.`; return; }
+    rows = r.rows; sendBtn.disabled = false;
+    info.textContent = `${made} chars · their budget ${budget} · ${ink} cells`;
+  }
+  function send() {
+    if (!rows) return;
+    const fr = f || null, me = vsMe();
+    const payload = { ...me, r: fr ? fr.rounds + 1 : 1, title: (title.value.trim() || 'untitled').slice(0, 30), w: W, h: H, rows: rows.join('\n'), made, b: Math.max(30, Math.ceil(made * 1.5)) };
+    if (fr) { payload.me = fr.me; payload.you = fr.them; if (fr.res) payload.res = fr.res; }
+    const url = `${location.origin}${location.pathname}#/vs/p/${b64e(payload)}`;
+    if (fr) { fr.sent = url; fr.t = Date.now(); }
+    draft.title = ''; save();
+    copyLink(url, 'link copied: send it to your friend');
+    $('#resBody').replaceChildren(win('SENT', h('div', {},
+      h('p', { text: `your picture "${payload.title}" is ready. send this link${fr ? ` to ${fr.n || 'your friend'}` : ' to anyone'}:` }),
+      h('pre', { class: 'share-pre small', text: url.length > 160 ? `${url.slice(0, 160)}...` : url }),
+      h('div', { class: 'row' }, btn('copy link again', () => copyLink(url), { primary: true }), btn('versus', () => { closeRes(); location.hash = '#/versus'; })),
+    ), { cls: 'solid' }));
+    $('#resDlg').showModal();
+  }
+  const runBtn = btn('RUN', () => run(), { primary: true });
+  main.replaceChildren(h('div', { class: 'page vsmake' },
+    win(f ? `PICTURE FOR ${(f.n || 'FRIEND').toUpperCase()}` : 'NEW PICTURE', [
+      h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'size' }), sizes),
+      h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'name' }), title),
+      ed.box, ed.syms,
+      h('div', { class: 'actions' }, runBtn, sendBtn, info),
+    ], { cls: 'flex', right: '⌘/ctrl + enter = run' }),
+    win('PREVIEW', preview, { right: `${W}x${H}` })));
+  onCleanup(() => { draft.code = ed.ta.value; save(); });
 }
 
 /* ---------- challenge links: #/c/<puzzle>/<pct>/<runs>/<nick> ---------- */
@@ -1686,9 +1998,12 @@ function route() {
   else if (a === 'c' && b) challengeView(b, c, d, e || '');
   else if (a === 'learn') learnView();
   else if (a === 'zen') zenView(b);
-  else if (a === 'campaign') campaignView();
+  else if (a === 'campaign') (CAMPAIGN_OPEN || (LOCAL && new URLSearchParams(location.search).has('campaign')) ? campaignView(b) : campaignLocked());
   else if (a === 'shop') shopView();
   else if (a === 'profile') profileView();
+  else if (a === 'versus') versusView();
+  else if (a === 'vs' && (b === 'i' || b === 'p') && c) vsOpen(b, c);
+  else if (a === 'vs' && b === 'make' && c) vsMakeView(c);
   else notFound();
   main.scrollTop = 0;
 }
@@ -1697,7 +2012,7 @@ addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
-  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn', 7: '#/campaign', z: '#/zen', s: '#/shop', p: '#/profile' }[e.key];
+  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn', 7: '#/campaign', 8: '#/versus', z: '#/zen', s: '#/shop', p: '#/profile' }[e.key];
   if (go) { location.hash = go; e.preventDefault(); }
   else if (e.key === '?') { openHelp(); e.preventDefault(); }
   else if (e.key === 'm' || e.key === 'M') { toggleMusic(); e.preventDefault(); }

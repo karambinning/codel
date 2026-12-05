@@ -537,7 +537,18 @@ a.clevel:hover { border-style: solid; border-color: var(--acc); background: colo
 .clevel.locked { color: var(--dim); border-color: var(--dim); }
 .cnum { color: var(--acc2); } .clevel.locked .cnum { color: var(--dim); }
 .cstate { color: var(--muted); } .cstate.open { color: var(--acc); } .cstate.ok { color: var(--acc3); }
-.cmap { font-size: 11px; line-height: 1.15; color: color-mix(in srgb, var(--muted) 45%, transparent); margin: 0 0 8px; overflow-x: auto; }
+/* season map: a row per chapter */
+.cmap { margin: 6px 0 10px; display: flex; flex-direction: column; gap: 1px; }
+.cm-row { display: flex; align-items: center; white-space: pre; letter-spacing: 2px; color: var(--text); text-decoration: none !important; padding: 1px 4px; }
+a.cm-row:hover { background: color-mix(in srgb, var(--acc) 10%, transparent); }
+.cm-row.on { outline: 1px dashed var(--acc); }
+.cm-row .cm-n { color: var(--muted); letter-spacing: 0; }
+.cm-row .cm-name { letter-spacing: 0; color: var(--acc2); }
+.cm-row.soon .cm-name, .cm-soon { color: var(--dim); }
+.cm-lock { color: var(--muted); opacity: .6; }
+.boss { color: #ff5a6a; font-weight: 700; }
+.clevel.cboss { border-color: #ff5a6a; }
+.clevel.locked.cboss { border-color: color-mix(in srgb, #ff5a6a 40%, transparent); }
 .cchap > div { margin: 2px 0; }
 .shophead { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .bits { font-size: 1.15em; }
@@ -561,3 +572,67 @@ a.clevel:hover { border-style: solid; border-color: var(--acc); background: colo
 .badge .bhow { color: var(--muted); } .badge:not(.got) .bhow { color: var(--dim); }
 .coll .zlab { width: 10ch; }
 @media (max-width: 900px) { .page.campaign, .page.profile { grid-template-columns: 1fr; } }
+
+/* avatar in its frame, rarity, shop layout */
+.avbox { margin: 0; line-height: 1.15; white-space: pre; display: inline-block; text-align: left; }
+.avf { color: var(--frame); }
+.pcard .avbox { font-size: 1.4em; }
+.pgold { background: linear-gradient(90deg, #b8860b, #ffe680, #ffd24a, #b8860b); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: pshine 2.4s linear infinite; }
+.prainbow { animation: prain 3s linear infinite; color: #ff4fd8; }
+.pglitch { color: #00d4ff; animation: pglitch 1.6s steps(2) infinite; }
+@keyframes pshine { to { background-position: -200% 0; } }
+@keyframes prain { 0% { color: #ff4a5a; } 20% { color: #ffd24a; } 40% { color: #33ff66; } 60% { color: #00d4ff; } 80% { color: #a98bff; } 100% { color: #ff4a5a; } }
+@keyframes pglitch { 0%, 90% { text-shadow: none; transform: none; } 92% { text-shadow: -2px 0 #ff4fd8, 2px 0 #33ff66; transform: translateX(1px); } 96% { text-shadow: 2px 0 #ff4fd8, -2px 0 #00d4ff; transform: translateX(-1px); } }
+@media (prefers-reduced-motion: reduce) { .pgold, .prainbow, .pglitch { animation: none; } }
+.rar { font-size: .85em; padding: 0 4px; border: 1px solid currentColor; }
+.r-common { color: var(--muted); } .r-rare { color: #4fb8ff; } .r-epic { color: #c08bff; } .r-legendary { color: #ffd24a; } .r-free { color: var(--muted); }
+.shopitem.r-epic .win-top .wtt, .shopitem.r-epic .wb { color: #c08bff; }
+.shopitem.r-legendary .win-top .wtt, .shopitem.r-legendary .wb { color: #ffd24a; text-shadow: 0 0 8px rgba(255, 210, 74, .6); }
+.shoplay { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 8px; align-items: start; }
+.shopitem.featured .ibox { height: 9em; }
+.shopitem.featured .iprev, .shopitem.featured .avbox { font-size: 1.6em; }
+.shopgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.shopitem .ibox { height: 4.4em; }
+.coll .zchips .more { color: var(--muted); font-size: .9em; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--acc); cursor: pointer; text-decoration: underline; }
+.pnick { font-weight: 700; font-size: 1.1em; }
+@media (max-width: 800px) { .shoplay { grid-template-columns: 1fr; } }
+/* versus */
+.vslist { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.vsrow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 1.5ch; align-items: center; padding: 6px 8px; border: 1px dashed var(--frame); }
+.vsav { white-space: pre; }
+.vsscore { margin: 0; color: var(--acc2); font-weight: 700; }
+.page.vsmake { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; min-height: 0; }
+.page.vsmake .win.flex { display: flex; flex-direction: column; min-height: 0; }
+.page.vsmake .grid { font-size: 13px; }
+@media (max-width: 900px) { .page.vsmake { grid-template-columns: 1fr; overflow-y: auto; } }
+
+/* nav: 11 tabs must fit without scrolling, so it never jumps or cuts "advent" off. Compact in steps. */
+.nav { justify-content: flex-start; min-width: 0; }
+.nav > :first-child { margin-left: auto; }
+@media (max-width: 1500px) { .nav .k, .nav .lk { display: none; } .nav a, .nav button { padding: 3px 5px; } }
+@media (max-width: 1250px) { .nav a, .nav button { padding: 3px 4px; font-size: 12.5px; } .prompt .ph, .prompt .pd { display: none; } .mlab { display: none; } }
+@media (max-width: 1040px) { .nav a, .nav button { padding: 3px 3px; font-size: 12px; } .nav { gap: 0; } #helpBtn { font-size: 0; } #helpBtn .k { display: inline; font-size: 12px; color: var(--muted); margin: 0; } }
+
+/* advent doors, three clear states (the tree stays a tree):
+   locked = dim green, still part of the tree · open and not done = gold, glowing, ready
+   done = bright green with a glow · door 25 (the star) is gold when locked too, just dim */
+body.xmas .door.locked { color: #2f7a46; }
+body.xmas .door.locked .num, body.xmas .door.locked .ico { color: #3f9a5a; }
+body.xmas .door.open:not(.done) { color: #ffcf4a; text-shadow: none; }
+body.xmas .door.open:not(.done) .num { color: #fff3c4; }
+body.xmas .door.open:not(.done) .ico { color: #ffe08a; }
+body.xmas .door.today:not(.done) { animation: doorReady 1.6s ease-in-out infinite; }
+@keyframes doorReady { 50% { text-shadow: 0 0 14px rgba(255, 207, 74, .95), 0 0 2px #fff; } }
+body.xmas .door.done { color: #3cff7a; text-shadow: 0 0 8px rgba(60, 255, 122, .6); animation: none; }
+body.xmas .door.done .num, body.xmas .door.done .ico { color: #b8ffd0; }
+body.xmas .door.locked.star { color: #8a7424; text-shadow: none; }
+body.xmas .door.locked.star .num, body.xmas .door.locked.star .ico { color: #a8902e; }
+@media (prefers-reduced-motion: reduce) { body.xmas .door.today:not(.done) { animation: none; } }
+
+.win.art.clickable { cursor: pointer; }
+.win.art.clickable:hover, .win.art.clickable:focus-visible { outline: 1px solid var(--acc); outline-offset: 2px; }
+
+.pagehead { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 6px 0 10px; grid-column: 1 / -1; width: 100%; }
+.pagehead .phlogo { --logo: clamp(6px, 1.1vw, 12px); line-height: 1; }
+.pagehead .tagline { margin: 4px 0 0; min-height: 1.3em; }

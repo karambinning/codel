@@ -2,52 +2,80 @@
 // Everything is worked out from the player's saved progress, so nothing can be counted twice:
 // balance = bits earned from play and badges - prices of what they own.
 
-import { CAMPAIGN, campaignId, ADVENT } from './puzzles.js?v=20261203k';
+import { CAMPAIGN, LESSONS, campaignId, lessonId, ADVENT } from './puzzles.js?v=20261205a';
 
 export const BIT = '¤';
 export const WELCOME = 100;
 
 /* ---------- the catalogue ---------- */
-// type: avatar | title | theme | song | zen.  price 0 = everyone has it.  unlock: earned by a badge instead of bought.
-export const ITEMS = [
-  // avatars: the face on your profile
-  { id: 'av-smile', type: 'avatar', name: 'smile', glyph: '(^_^)', price: 0 },
-  { id: 'av-robot', type: 'avatar', name: 'robot', glyph: '[o_o]', price: 40 },
-  { id: 'av-fish', type: 'avatar', name: 'fish', glyph: '<°)))><', price: 50 },
-  { id: 'av-bird', type: 'avatar', name: 'bird', glyph: '<(°v°)>', price: 60 },
-  { id: 'av-bear', type: 'avatar', name: 'bear', glyph: 'ʕ•ᴥ•ʔ', price: 80 },
-  { id: 'av-cat', type: 'avatar', name: 'cat', glyph: '=^.^=', price: 80 },
-  { id: 'av-cool', type: 'avatar', name: 'shades', glyph: '(⌐■_■)', price: 100 },
-  { id: 'av-shrug', type: 'avatar', name: 'shrug', glyph: '¯\\_(ツ)_/¯', price: 120 },
-  { id: 'av-tree', type: 'avatar', name: 'tree', glyph: '*/^\\*', price: 0, unlock: 'doors5' },
-  // titles: shown under your name
-  { id: 'ti-new', type: 'title', name: 'new coder', price: 0 },
-  { id: 'ti-pixel', type: 'title', name: 'pixel pusher', price: 50 },
-  { id: 'ti-elf', type: 'title', name: 'elf on the shelf', price: 70 },
-  { id: 'ti-owl', type: 'title', name: 'night owl', price: 80 },
-  { id: 'ti-artist', type: 'title', name: 'ascii artist', price: 90 },
-  { id: 'ti-loop', type: 'title', name: 'loop wizard', price: 100 },
-  { id: 'ti-compiler', type: 'title', name: 'the compiler', price: 150 },
-  { id: 'ti-beta', type: 'title', name: 'season 1 beta tester', price: 0, unlock: 'beta' },
-  // colour themes for the classic screens
-  { id: 'th-ice', type: 'theme', name: 'ice', hex: '#8fe3ff', price: 90 },
-  { id: 'th-ember', type: 'theme', name: 'ember', hex: '#ff6a3c', price: 90 },
-  { id: 'th-mint', type: 'theme', name: 'mint', hex: '#4fffc8', price: 90 },
-  { id: 'th-royal', type: 'theme', name: 'royal', hex: '#a98bff', price: 110 },
-  { id: 'th-gold', type: 'theme', name: 'gold', hex: '#ffd24a', price: 130 },
-  // music
-  { id: 'so-classic', type: 'song', name: 'classic', song: 'classic', price: 0 },
-  { id: 'so-xmas', type: 'song', name: 'christmas', song: 'xmas', price: 0 },
-  { id: 'so-arcade', type: 'song', name: 'arcade', song: 'arcade', price: 0, unlock: 'beta' },
-  { id: 'so-lofi', type: 'song', name: 'lo-fi', song: 'lofi', price: 150 },
-  { id: 'so-musicbox', type: 'song', name: 'music box', song: 'musicbox', price: 200 },
-  // zen looks
-  { id: 'zn-aurora', type: 'zen', name: 'aurora', price: 60, look: { mode: 'waves', c1: '#4fffc8', c2: '#a98bff', bg: '#020610', chars: '.-~=≈≡', mirror: 2 } },
-  { id: 'zn-lava', type: 'zen', name: 'lava', price: 60, look: { mode: 'clouds', c1: '#ff6a3c', c2: '#ffd24a', bg: '#0c0302', chars: '.:░░▒▒▓▓██', contrast: 1.4 } },
-  { id: 'zn-vapor', type: 'zen', name: 'vaporwave', price: 80, look: { mode: 'grid', c1: '#ff4fd8', c2: '#4fd8ff', bg: '#0a0414', chars: '.·+*✦', scale: 1.4 } },
+// type: avatar | acolor | ncolor | frame | title | theme | song | zen.  price 0 = everyone has it.
+// unlock: earned by a badge instead of bought.  rarity comes from price.
+export const RARITY = [[0, 'free'], [1, 'common'], [100, 'rare'], [200, 'epic'], [400, 'legendary']];
+export const rarityOf = (it) => RARITY.filter(([p]) => (it.price || 0) >= p).pop()[1];
+
+const AVATARS = [
+  ['smile', '(^_^)', 0], ['robot', '[o_o]', 40], ['fish', '<°)))><', 50], ['bird', '<(°v°)>', 60], ['bear', 'ʕ•ᴥ•ʔ', 80],
+  ['cat', '=^.^=', 80], ['shades', '(⌐■_■)', 100], ['shrug', '¯\\_(ツ)_/¯', 120], ['wink', '(^_~)', 40], ['surprised', '(O_O)', 40],
+  ['sleepy', '(-_-)zz', 50], ['happy', '\\(^o^)/', 60], ['owl', '{O,O}', 70], ['bunny', '(\\_/)', 70], ['crab', '(\\/)!_!(\\/)', 90],
+  ['ghost', '.-"-.\'', 0], ['skull', '(x_x)', 110], ['alien', '<(°_°)>', 120], ['ninja', '[-_-]>', 140], ['wizard', '/\\(o.o)', 150],
+  ['king', '♔(•‿•)', 220], ['dragon', '<^>~~(@@)', 260], ['flex', 'ᕦ(ò_óˇ)ᕤ', 240], ['table', '(╯°□°)╯︵┻━┻', 300], ['lenny', '( ͡° ͜ʖ ͡°)', 320],
+  ['cyber', '[■_■]⚡', 420], ['phoenix', '>=(◉)=<', 450], ['void', '(◕‿◕)∞', 500], ['tree', '*/^\\*', 0, 'doors5'], ['beta', 'β(•_•)β', 0, 'beta'],
+  ['champ', '★(◠‿◠)★', 0, 'level50'], ['legend', '♛(⌐■_■)♛', 0, 'level100'],
+].map(([name, glyph, price, unlock]) => ({ id: `av-${name}`, type: 'avatar', name, glyph, price, ...(unlock ? { unlock } : {}) }));
+AVATARS.find((a) => a.name === 'ghost').glyph = '\\(°o°)/'; AVATARS.find((a) => a.name === 'ghost').price = 60;
+
+// colours for your avatar and your name. css = a special animated look.
+const PAINTS = [
+  ['white', '#e8eef2', 0], ['cyan', '#00d4ff', 30], ['amber', '#ffb000', 30], ['green', '#33ff66', 30], ['pink', '#ff4fd8', 40],
+  ['red', '#ff4a5a', 40], ['violet', '#a98bff', 60], ['mint', '#4fffc8', 60], ['ember', '#ff6a3c', 80], ['ice', '#9fe8ff', 80],
+  ['gold', '#ffd24a', 220, 'pgold'], ['rainbow', '#ff4fd8', 400, 'prainbow'], ['glitch', '#00d4ff', 450, 'pglitch'],
 ];
+const ACOLORS = PAINTS.map(([name, hex, price, css]) => ({ id: `ac-${name}`, type: 'acolor', name, hex, price, ...(css ? { css } : {}) }));
+const NCOLORS = PAINTS.map(([name, hex, price, css]) => ({ id: `nc-${name}`, type: 'ncolor', name, hex, price, ...(css ? { css } : {}) }));
+
+// frames: the ascii box around your avatar
+const FRAMES = [
+  ['plain', '┌─┐│└─┘│', 0], ['ascii', '+-+|+-+|', 40], ['double', '╔═╗║╚═╝║', 90], ['heavy', '┏━┓┃┗━┛┃', 90], ['round', '╭─╮│╰─╯│', 110],
+  ['dotted', '┌┄┐┆└┄┘┆', 120], ['blocks', '█▀█▌█▄█▐', 160], ['shade', '░░░░░░░░', 180], ['stars', '*·*·*·*·', 230], ['sparkle', '✦─✦│✦─✦│', 300],
+  ['crown', '♛═♛║♛═♛║', 480], ['snow', '*~*:*~*:', 0, 'doors25'],
+].map(([name, chars, price, unlock]) => ({ id: `fr-${name}`, type: 'frame', name, chars, price, ...(unlock ? { unlock } : {}) }));
+
+const TITLES = [
+  ['new coder', 0], ['pixel pusher', 50], ['elf on the shelf', 70], ['night owl', 80], ['ascii artist', 90], ['loop wizard', 100],
+  ['the compiler', 150], ['bug squasher', 60], ['semicolon fan', 50], ['tab person', 40], ['space person', 40], ['off by one', 70],
+  ['recursion enjoyer', 120], ['big o', 130], ['null pointer', 90], ['10x dev', 200], ['the algorithm', 250], ['modulo master', 110],
+  ['grid lord', 160], ['zero day', 220], ['root', 300], ['the architect', 350], ['ascii royalty', 450], ['world builder', 500],
+  ['season 1 beta tester', 0, 'beta'], ['chapter 5 survivor', 0, 'level50'], ['season 1 champion', 0, 'level100'],
+].map(([name, price, unlock]) => ({ id: name === 'new coder' ? 'ti-new' : `ti-${name.replace(/[^a-z0-9]+/g, '-')}`, type: 'title', name, price, ...(unlock ? { unlock } : {}) }));
+// keep the old ids working
+for (const [old, name] of [['ti-pixel', 'pixel pusher'], ['ti-elf', 'elf on the shelf'], ['ti-owl', 'night owl'], ['ti-artist', 'ascii artist'], ['ti-loop', 'loop wizard'], ['ti-compiler', 'the compiler'], ['ti-beta', 'season 1 beta tester']]) TITLES.find((t) => t.name === name).id = old;
+
+const THEMES = [
+  ['ice', '#8fe3ff', 90], ['ember', '#ff6a3c', 90], ['mint', '#4fffc8', 90], ['royal', '#a98bff', 110], ['gold', '#ffd24a', 130],
+  ['rose', '#ff7aa8', 90], ['lime', '#b6ff3c', 90], ['ocean', '#2f8cff', 110], ['blood', '#ff2a3a', 160], ['lavender', '#d0a8ff', 120],
+  ['sunset', '#ff9a3c', 140], ['toxic', '#7dff00', 200], ['plasma', '#ff3cf0', 240], ['arctic', '#d8f6ff', 260],
+].map(([name, hex, price]) => ({ id: `th-${name}`, type: 'theme', name, hex, price }));
+
+const SONGS = [
+  ['classic', 'classic', 0], ['christmas', 'xmas', 0], ['arcade', 'arcade', 0, 'beta'], ['lo-fi', 'lofi', 150], ['music box', 'musicbox', 200],
+].map(([name, song, price, unlock]) => ({ id: `so-${song === 'xmas' ? 'xmas' : song}`, type: 'song', name, song, price, ...(unlock ? { unlock } : {}) }));
+
+const ZEN = [
+  ['aurora', 60, { mode: 'waves', c1: '#4fffc8', c2: '#a98bff', bg: '#020610', chars: '.-~=≈≡', mirror: 2 }],
+  ['lava', 60, { mode: 'clouds', c1: '#ff6a3c', c2: '#ffd24a', bg: '#0c0302', chars: '.:░░▒▒▓▓██', contrast: 1.4 }],
+  ['vaporwave', 80, { mode: 'grid', c1: '#ff4fd8', c2: '#4fd8ff', bg: '#0a0414', chars: '.·+*✦', scale: 1.4 }],
+  ['ocean floor', 70, { mode: 'clouds', c1: '#2f8cff', c2: '#4fffc8', bg: '#010612', chars: '.·:oO0@', scale: 1.6 }],
+  ['neon rain', 90, { mode: 'rain', c1: '#ff3cf0', c2: '#3cf0ff', bg: '#05020a', chars: '..::|||!!' }],
+  ['galaxy', 140, { mode: 'vortex', c1: '#d0a8ff', c2: '#2f8cff', bg: '#000005', chars: '.·+*✦', mirror: 2 }],
+  ['mandala', 180, { mode: 'rings', c1: '#ffd24a', c2: '#ff4a5a', bg: '#0a0302', chars: '.:-=+*#%@', mirror: 8 }],
+  ['warp core', 240, { mode: 'tunnel', c1: '#7dff00', c2: '#00d4ff', bg: '#000300', chars: '.:-=+*#', contrast: 1.3 }],
+  ['love', 120, { mode: 'code', expr: 'pow(u*u + v*v - .3, 3) - u*u*v*v*v*1.2 < 0 ? .7 + .3*sin(t*4) : .15*sin(d*20-t*2)+.15', c1: '#ff4a6a', c2: '#ff9ab0', bg: '#0a0205', chars: '.·:♡♥' }],
+].map(([name, price, look]) => ({ id: `zn-${name.replace(/ /g, '-')}`, type: 'zen', name, price, look }));
+
+export const ITEMS = [...AVATARS, ...ACOLORS, ...NCOLORS, ...FRAMES, ...TITLES, ...THEMES, ...SONGS, ...ZEN];
 export const item = (id) => ITEMS.find((i) => i.id === id);
-export const TYPE_NAMES = { avatar: 'avatars', title: 'titles', theme: 'themes', song: 'music', zen: 'zen looks' };
+export const TYPE_NAMES = { avatar: 'avatars', acolor: 'avatar colours', frame: 'frames', ncolor: 'name colours', title: 'titles', theme: 'themes', song: 'music', zen: 'zen looks' };
+export const TYPE_ONE = { avatar: 'avatar', acolor: 'avatar colour', frame: 'frame', ncolor: 'name colour', title: 'title', theme: 'theme', song: 'song', zen: 'zen look' };
 
 /* ---------- badges ---------- */
 // each is worth BADGE_BITS when earned
@@ -60,8 +88,12 @@ export const BADGES = [
   { id: 'streak7', glyph: '»7', name: 'week warrior', how: 'a 7 day streak' },
   { id: 'doors5', glyph: '[5]', name: 'door opener', how: 'finish 5 advent doors (unlocks the tree avatar)' },
   { id: 'doors25', glyph: '25!', name: 'all of advent', how: 'finish all 25 doors' },
+  { id: 'student', glyph: '{ }', name: 'student', how: 'finish the 5 beta lessons in learn' },
   { id: 'level1', glyph: 'L1', name: 'first level', how: 'clear campaign level 1' },
-  { id: 'beta', glyph: 'S1β', name: 'beta tester', how: 'clear all 5 beta levels (unlocks the arcade song and a title)' },
+  { id: 'beta', glyph: 'C1', name: 'booted up', how: 'clear chapter 1 of the campaign (unlocks the arcade song, an avatar and a title)' },
+  { id: 'level50', glyph: 'L50', name: 'halfway there', how: 'clear campaign level 50 (unlocks an avatar and a title)' },
+  { id: 'level100', glyph: 'L100', name: 'season 1 champion', how: 'clear campaign level 100 (unlocks a legendary avatar and title)' },
+  { id: 'vs', glyph: '⚔', name: 'duellist', how: 'finish a versus round with a friend' },
   { id: 'nocode', glyph: '✎', name: 'no code, no problem', how: 'finish a picture in draw mode' },
   { id: 'zen', glyph: '~≈~', name: 'zen artist', how: 'save a zen design' },
   { id: 'shopper', glyph: BIT, name: 'first purchase', how: 'buy something in the shop' },
@@ -73,6 +105,9 @@ export const CLEAR = 80;
 export const cleared = (store, n) => (store.progress[campaignId(n)]?.best || 0) >= CLEAR;
 /** Campaign level n can be played once the one before is cleared. */
 export const levelOpen = (store, n) => n === 1 || cleared(store, n - 1);
+/** Learn lessons work the same way. */
+export const lessonDone = (store, n) => (store.progress[lessonId(n)]?.best || 0) >= CLEAR;
+export const lessonOpen = (store, n) => n === 1 || lessonDone(store, n - 1);
 
 /** Which badges are earned. streak = { best } from the app. */
 export function earnedBadges(store, streak) {
@@ -87,7 +122,11 @@ export function earnedBadges(store, streak) {
     doors5: doors >= 5,
     doors25: doors >= 25,
     level1: cleared(store, 1),
-    beta: CAMPAIGN.every((c) => cleared(store, c.n)),
+    student: LESSONS.every((c) => lessonDone(store, c.n)),
+    beta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => cleared(store, n)),
+    level50: cleared(store, 50),
+    level100: cleared(store, 100),
+    vs: Object.values(store.vs || {}).some((f) => (f.rounds || 0) > 0),
     nocode: P.some(([, p]) => p.assisted && p.done),
     zen: (store.zenSaved || []).length > 0,
     shopper: Object.keys(store.owned || {}).some((id) => item(id)?.price > 0),
@@ -98,7 +137,8 @@ export function earnedBadges(store, streak) {
 
 /** Bits earned from one puzzle's progress. */
 function puzzleBits(id, p) {
-  if (/^s1-/.test(id)) return (p.best || 0) >= CLEAR ? 25 + (p.best === 100 ? 10 : 0) : 0;
+  if (/^s1-/.test(id)) return (p.best || 0) >= CLEAR ? 25 + Math.floor(+id.slice(3) / 2) + (p.best === 100 ? 10 : 0) : 0;
+  if (/^learn-/.test(id)) return (p.best || 0) >= CLEAR ? 15 + (p.best === 100 ? 5 : 0) : 0;
   if (!p.done) return 0;
   let b = Math.floor((p.best || 0) / 10) + (p.best === 100 ? 10 : 0) + (/^advent-/.test(id) ? 5 : 0);
   if (p.assisted) b = Math.floor(b / 2);
@@ -110,6 +150,7 @@ export function wallet(store, badges) {
   let play = 0;
   for (const [id, p] of Object.entries(store.progress || {})) play += puzzleBits(id, p);
   const fromBadges = badges.size * BADGE_BITS;
+  for (const f of Object.values(store.vs || {})) play += 15 * (f.me || 0);
   const earned = WELCOME + play + fromBadges;
   const spent = Object.entries(store.owned || {}).reduce((s, [id, paid]) => s + (typeof paid === 'number' ? paid : item(id)?.price || 0), 0);
   return { earned, spent, balance: earned - spent, play, fromBadges };
@@ -123,7 +164,7 @@ export function owns(store, badges, id) {
   return it.price === 0 || !!(store.owned && store.owned[id]);
 }
 
-/* ---------- the daily shop: 6 items, a fresh mix every day ---------- */
+/* ---------- the daily shop: a featured item + 8 daily, a fresh mix every day ---------- */
 function rng(seed) { // mulberry32 on a mixed seed: neighbouring days look nothing alike
   let a = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b); a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); a ^= a >>> 16;
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -132,13 +173,18 @@ export function shopFor(ymd) {
   const day = Math.floor(Date.parse(`${ymd}T00:00:00Z`) / 864e5);
   const r = rng(day);
   const pool = ITEMS.filter((i) => i.price > 0 && !i.unlock);
+  const take = (list) => list.splice(Math.floor(r() * list.length), 1)[0];
+  // featured: an epic or legendary piece
+  const big = pool.filter((i) => i.price >= 200);
+  const featured = take(big);
+  const rest = pool.filter((i) => i !== featured);
   const byType = {};
-  for (const i of pool) (byType[i.type] ||= []).push(i);
-  // one of every type, then fill up to 6 from the rest
-  const picks = Object.values(byType).map((list) => list[Math.floor(r() * list.length)]);
-  const rest = pool.filter((i) => !picks.includes(i));
-  while (picks.length < 6 && rest.length) picks.push(rest.splice(Math.floor(r() * rest.length), 1)[0]);
-  // one item a day is on sale
-  const sale = picks[Math.floor(r() * picks.length)].id;
-  return picks.map((i) => ({ ...i, sale: i.id === sale, cost: i.id === sale ? Math.round(i.price * 0.6) : i.price }));
+  for (const i of rest) (byType[i.type] ||= []).push(i);
+  const types = Object.keys(byType).sort(() => r() - 0.5);
+  const daily = types.slice(0, 8).map((t) => take(byType[t]));
+  const left = Object.values(byType).flat();
+  while (daily.length < 8 && left.length) daily.push(take(left));
+  const sale = daily[Math.floor(r() * daily.length)].id;
+  const price = (i, cut) => ({ ...i, sale: !!cut, cost: cut ? Math.round(i.price * (1 - cut)) : i.price, rarity: rarityOf(i) });
+  return { featured: price(featured, 0), daily: daily.map((i) => price(i, i.id === sale ? 0.4 : 0)) };
 }
