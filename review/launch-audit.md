@@ -91,11 +91,24 @@ All 25 doors redrawn so each picture reads clearly as its subject, and they ramp
 
 Browser-tested on the local server (port 8790): padlock tiles, boards, account claim + sign-in on a fresh device, comment / like / share, shop and catalog at 375 px and desktop (no sideways scroll, no console errors), code book tabs, load + run, and my code restore list.
 
+## Round 4: two scores, no draw mode, result film, history, wallpapers
+
+| Area | Change |
+|---|---|
+| Scoring (every mode) | Two scores everywhere: **visual accuracy** (the % match, as before) and **code accuracy** = 75% length against par (the reference solution's char count, or the friend's code in versus) + 25% runs (each run after the first costs 15), scaled by visual. Shown in the play view (SCORE window + stdout per run), the result, share text, challenge text, versus result and stats (averages + per-day history). `codeScore` in `engine.js`, tests in `tests/scores.test.mjs` |
+| Draw mode | **Removed**: no "no code? draw it" button, no paint panel, no half-bits, gone from the shop's bits table. Old saves load: painted cells are dropped, unfinished hand-painted attempts restart so runs count, finished ones keep their (unranked) result. The "no code, no problem" badge is retired: kept only for people who earned it |
+| Canvas bug ("drawn code stays on the canvas") | Cause found: the draw-mode paint layer (`pr.paint`) survived "back to code" and kept showing on YOURS, and once used it made every later run "practice". Removed with draw mode, and old saves are cleaned on load. Also: the zen drawing layer now clears when you leave zen. Studio runs always start on a fresh canvas (new canvas + worker per run) |
+| Result | Plays as a short film: your picture builds row by row, then visual % and code % count up, then the rest slides in (reduced motion: shown at once). **share video**: a 6 second 1080x1080 clip of the same (mp4 on Safari, webm elsewhere), shared as a file on phones or downloaded |
+| History (`#/history`) | New nav page: 18-moment timeline (1804 looms → AI today) with tiny ASCII art, and **the hits**: 11 classics written fresh (10 PRINT maze, Sierpinski, Mandelbrot, plasma, Rule 30, Game of Life, ASCII donut, starfield, Pong, Lissajous, sine scroller) with live previews, *open in studio* (backs up your code first), *learn it* walkthroughs, copy. `public/js/history.js`, tests run every hit in both runtimes |
+| Wallpaper | One **set as wallpaper** button in Studio, Zen, gallery pieces and results. Phones: PNG at the exact screen size, shared to the share sheet (Android "set as wallpaper"; iPhone tip). Desktop: screen size / 4K / 5K, plus a **live wallpaper link** (`#/wall/<payload>`, full screen, no chrome, pauses when hidden) with Plash (Mac) and Lively / Wallpaper Engine (Windows) steps. Zen also: 10 s looping video. Payload rules in `public/js/wall.js` (code printable ASCII ≤ 12,000 chars, grid 8–160 x 4–90, link ≤ 17,000), tests in `tests/wall.test.mjs`. Code still only runs in the locked sandbox |
+
+Not done: a frame-rate cap for live wallpapers (the sandbox runs at display rate; capping needs a change to `sandbox.html`, whose inline script is pinned by CSP hash). Studio remix from the gallery now also backs up your code first.
+
 ## Launch readiness
 
 | Area | Status |
 |---|---|
-| Tests | `npm test`: 31/31 pass |
+| Tests | `npm test`: 37/37 pass |
 | Console errors | none from the app on any page (only the expected 400s while testing bad input) |
 | Security | no `innerHTML` anywhere; strict CSP (`_headers` + meta); player code in a worker / sandboxed iframe; all API input validated and rate limited; admin key compared in constant time; no secrets in the repo |
 | Privacy / consent | no analytics, no cookies, no third-party requests, so no consent banner is needed. Privacy page updated |

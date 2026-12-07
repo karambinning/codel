@@ -2,7 +2,7 @@
 // Everything is worked out from the player's saved progress, so nothing can be counted twice:
 // balance = bits earned from play and badges - prices of what they own.
 
-import { CAMPAIGN, LESSONS, campaignId, lessonId, ADVENT } from './puzzles.js?v=20261207c';
+import { CAMPAIGN, LESSONS, campaignId, lessonId, ADVENT } from './puzzles.js?v=20261207g';
 
 export const BIT = '¤';
 export const WELCOME = 100;
@@ -127,7 +127,7 @@ export const BADGES = [
   { id: 'level50', glyph: 'L50', name: 'halfway there', how: 'clear campaign level 50 (unlocks an avatar and a title)' },
   { id: 'level100', glyph: 'L100', name: 'season 1 champion', how: 'clear campaign level 100 (unlocks a legendary avatar and title)' },
   { id: 'vs', glyph: '⚔', name: 'duellist', how: 'finish a versus round with a friend' },
-  { id: 'nocode', glyph: '✎', name: 'no code, no problem', how: 'finish a picture in draw mode' },
+  { id: 'nocode', glyph: '✎', name: 'no code, no problem', how: 'retired: draw mode is gone. kept for anyone who earned it', retired: true },
   { id: 'zen', glyph: '~≈~', name: 'zen artist', how: 'save a zen design' },
   { id: 'shopper', glyph: BIT, name: 'first purchase', how: 'buy something in the shop' },
   { id: 'rival', glyph: 'vs', name: 'rival', how: 'open a challenge from a friend' },

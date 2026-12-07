@@ -297,6 +297,7 @@ pre.steps { color: var(--text); }
   .right .stdwin { display: none; }
   .win-body { padding: 4px 1.5ch 6px; }
   .bigscore, .tiers { display: none; }
+  #resDlg .bigscore { display: block; } /* the result keeps its big numbers */
   .scorebox { gap: 1ch; }
   textarea.code, .gutter { font-size: 16px; } /* 16px stops iOS zooming on focus */
   .symbols { display: flex; }
@@ -511,15 +512,10 @@ select.zin option { background: var(--bg); }
 .zfoot { margin-top: 8px; }
 @media (max-width: 700px) { .zenpanel { top: auto; left: 3vw; bottom: 30px; max-height: 52vh; } }
 .zchips { display: flex; flex-wrap: wrap; gap: 2px 1ch; }
-.zchips button, .dpal button { background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; padding: 1px 4px; }
-.zchips button:hover, .dpal button:hover { color: var(--text); }
-.zchips button[aria-pressed="true"], .dpal button[aria-pressed="true"] { background: var(--acc); color: var(--bg); }
+.zchips button { background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; padding: 1px 4px; }
+.zchips button:hover { color: var(--text); }
+.zchips button[aria-pressed="true"] { background: var(--acc); color: var(--bg); }
 
-/* no-code draw mode */
-.dpal { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
-.dpal button { border: 1px solid var(--dim); min-width: 3ch; font-size: 15px; }
-.paintable { cursor: crosshair; touch-action: none; }
-.dsrc { font-size: 11px; white-space: pre-wrap; color: var(--acc2); background: rgba(0, 0, 0, .35); padding: 6px; margin: 6px 0 0; max-height: 40vh; overflow: auto; }
 .fbtext { width: 100%; resize: vertical; margin: 8px 0 6px; display: block; }
 #fbBody .zin { display: block; width: 100%; margin-bottom: 6px; }
 #fbBody .zchips { margin: 6px 0; }
@@ -750,3 +746,32 @@ body.navopen header.bar { z-index: 60; }
 .cbex pre.ref { margin: 4px 0; white-space: pre; }
 .cbook .lvl-medium { color: var(--acc3); } .cbook .lvl-hard { color: var(--bad); }
 .cbbtn .bl { color: var(--acc3); }
+
+/* the two scores + the result film */
+.codeacc { margin: 2px 0; }
+.scores2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
+.scores2 .scorebox { flex-direction: column; align-items: flex-start; gap: 2px; }
+@media (max-width: 560px) { .scores2 { grid-template-columns: 1fr; } }
+.respic { height: 9em; margin-bottom: 6px; }
+.anim .rv { opacity: 0; transform: translateY(8px); transition: opacity .35s ease, transform .35s ease; }
+.anim .rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .anim .rv { opacity: 1; transform: none; transition: none; } }
+
+/* history */
+.eras { display: grid; gap: 10px; margin: 8px 0; }
+.era { display: grid; grid-template-columns: 5.5em 9em 1fr; gap: 10px; align-items: start; border-left: 1px solid var(--dim); padding-left: 10px; }
+.era .eyear { font-weight: 700; }
+.era .eart { margin: 0; font-size: 12px; line-height: 1.15; }
+.era p { margin: 2px 0 6px; }
+@media (max-width: 640px) { .era { grid-template-columns: 4.5em 1fr; } .era .eart { display: none; } }
+.hits { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.hitpic { height: 9em; }
+.hitcode { font-size: 11px; white-space: pre; overflow: auto; max-height: 40vh; background: rgba(0, 0, 0, .35); padding: 6px; }
+.hitlearn ol { margin: 4px 0; padding-left: 1.4em; }
+
+/* live wallpaper: nothing but the creation */
+body.wall .bar, body.wall #scan, body.wall .skip, body.wall #musicPop { display: none !important; }
+body.wall #main { position: fixed; inset: 0; padding: 0; margin: 0; max-width: none; }
+.wallbox { position: fixed; inset: 0; }
+.wallbox iframe { width: 100%; height: 100%; border: 0; display: block; }
+.bigscore.acc2 { color: var(--acc2); }

@@ -1,14 +1,16 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207c';
-import { startPlasma, compileFormula } from './bg.js?v=20261207c';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207c';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207c';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW } from './meta.js?v=20261207c';
-import { NEWS } from './news.js?v=20261207c';
-import { FEATURED, featuredById } from './featured.js?v=20261207c';
-import { music } from './music.js?v=20261207c';
-import { weekKey, themeFor } from './weekly.js?v=20261207c';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207c';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207g';
+import { startPlasma, compileFormula } from './bg.js?v=20261207g';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207g';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207g';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW } from './meta.js?v=20261207g';
+import { NEWS } from './news.js?v=20261207g';
+import { FEATURED, featuredById } from './featured.js?v=20261207g';
+import { music } from './music.js?v=20261207g';
+import { weekKey, themeFor } from './weekly.js?v=20261207g';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207g';
+import { ERAS, HITS } from './history.js?v=20261207g';
+import { encodeWall, decodeWall } from './wall.js?v=20261207g';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -302,7 +304,7 @@ function streaks() {
   // a day counts if any puzzle that day was finished
   const days = new Set();
   for (const [id, p] of Object.entries(store.progress)) {
-    if (!p.done || p.assisted || /^(s1|learn)-/.test(id)) continue; // no-code (draw mode) and campaign levels do not build streaks
+    if (!p.done || p.assisted || /^(s1|learn)-/.test(id)) continue; // old hand-painted solves and campaign levels do not build streaks
     const q = getPuzzle(id); if (q) days.add(p.day || q.date);
   }
   const sorted = [...days].sort();
@@ -426,6 +428,7 @@ const TILES = [
   { key: 'learn', label: 'learn', art: '{ }', href: '#/learn', locked: true },
   { key: 'versus', label: 'versus', art: '<×>', href: '#/versus' },
   { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
+  { key: 'history', label: 'history', art: '1→0', href: '#/history' },
   { key: 'help', label: 'help', art: ' ? ', action: () => openHelp() },
   { key: 'share', label: 'share', art: '<·>', action: () => doShare(`Codel: the daily ASCII code puzzle. ${location.origin}${location.pathname}`) },
 ];
@@ -753,6 +756,12 @@ function playView(id) {
   const target = renderRef(p);
   const pr = prog(id);
   if (!pr.code) pr.code = starter(p);
+  // the no-code draw mode is gone: every picture is made with code. Old saves still load:
+  // painted cells are dropped (they used to stay on YOURS after going back to code), and an
+  // unfinished hand-painted attempt starts fresh so its runs count again.
+  if ('drawMode' in pr || 'paint' in pr) { delete pr.drawMode; delete pr.paint; }
+  if (pr.assisted && !pr.done) { pr.assisted = false; pr.runs = []; pr.best = 0; pr.bestRows = null; pr.bestCode = ''; }
+  save();
   const finished = () => pr.done;
 
   // --- header
@@ -777,13 +786,20 @@ function playView(id) {
   const tierTxt = h('span', { class: 'tier' });
   const meter = h('pre', { class: 'meter' });
   const tiers = h('div', { class: 'tiers', text: (festive ? TIERS_FESTIVE : TIERS_STANDARD).slice().reverse().map(([m, n]) => n.toLowerCase()).join(' > ') });
-  const scoreWin = win('SCORE', h('div', { class: 'scorebox' }, big, h('div', { style: null }, h('div', {}, pctTxt, ' ', tierTxt), meter, tiers)), { right: 'best run counts' });
+  const codeTxt = h('div', { class: 'small codeacc' });
+  const scoreWin = win('SCORE', h('div', { class: 'scorebox' }, big, h('div', { style: null }, h('div', {}, h('span', { class: 'muted', text: 'visual ' }), pctTxt, ' ', tierTxt), meter, codeTxt, tiers)), { right: 'best run counts' });
+  const paintCode = () => {
+    const c = codePct(p, pr), par = parOf(p);
+    codeTxt.replaceChildren(h('span', { class: 'muted', text: 'code ' }), h('b', { class: 'acc2', text: pr.runs.length && c != null ? `${c}%` : '--' }),
+      h('span', { class: 'muted', text: pr.runs.length && c != null ? `  ${codeLine(p, pr)}` : `  par ${par || '?'} chars · fewer runs is better` }));
+  };
   const paintScore = (pct, animate) => {
     const fmt = (v) => bigText(`${v}%`);
     if (animate) countUp(big, 0, pct, 650, fmt); else big.textContent = fmt(pct);
     pctTxt.textContent = `${pct}%`;
     tierTxt.textContent = pr.runs.length ? tierName(pct, festive) : 'NO RUNS YET';
     meter.textContent = `[${bar(pct, 24)}]`;
+    paintCode();
   };
 
   // --- editor
@@ -795,8 +811,7 @@ function playView(id) {
   const resBtn = btn('RESULTS', () => showResult(), {});
   const hintBtn = btn('hint', () => { log(`hint: ${p.hint || 'Look at which cells are inked. Find the rule.'}`, 'you'); }, {});
   const resetBtn = btn('reset', () => { ed.set(starter(p)); pr.code = ed.ta.value; save(); toast('code reset to the starter'); }, {});
-  const drawBtn = btn('no code? draw it', () => enterDraw(true), { title: 'For learning: paint the picture by hand. It will not count on the leaderboard or your streak.' });
-  const actions = h('div', { class: 'actions' }, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, drawBtn, h('span', { style: null }), charsEl);
+  const actions = h('div', { class: 'actions' }, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, h('span', { style: null }), charsEl);
   const edWin = win('DRAW.JS', [ed.box, ed.syms, actions], { cls: 'flex', right: '⌘/ctrl + enter = run' });
 
   // --- stdout
@@ -829,56 +844,6 @@ function playView(id) {
   log(finished() ? `already finished: best ${pr.best}%. runs now are practice.` : `${MAX_RUNS} runs. your best run is your score.`);
   if (!pr.runs.length && !finished() && matchMedia('(min-width: 761px)').matches) setTimeout(() => { ed.ta.focus(); const i = ed.ta.value.indexOf("return ' '"); if (i > 0) ed.ta.setSelectionRange(i + 7, i + 10); }, 60);
 
-  /* ----- no-code mode: paint YOURS by hand. Great for learning, but it is off the leaderboard. ----- */
-  let drawing = false;
-  function enterDraw(ask) {
-    if (ask && !pr.assisted && !confirm('No-code mode: paint the picture by hand, cell by cell, and see how it is built.\n\nThis puzzle will NOT count on the leaderboard or your streak. Continue?')) return;
-    pr.assisted = true; pr.drawMode = true; pr.paint ||= (pr.bestRows || blank).slice(); save();
-    drawing = true;
-    const glyphs = [...new Set(target.join('').replace(/ /g, ''))];
-    let cur = glyphs[0] || '#';
-    const pal = h('div', { class: 'dpal', role: 'group', 'aria-label': 'Character to paint' }, ...[...glyphs, ' '].map((c) => {
-      const b = h('button', { type: 'button', 'aria-pressed': String(c === cur), title: c === ' ' ? 'eraser' : `paint ${c}` }, c === ' ' ? 'erase' : c);
-      b.addEventListener('click', () => { cur = c; pal.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
-      return b;
-    }));
-    const codeView = h('pre', { class: 'dsrc hidden', text: p.src });
-    const learn = btn('show me the code', () => { codeView.classList.toggle('hidden'); learn.querySelector('.bl').textContent = codeView.classList.contains('hidden') ? 'show me the code' : 'hide the code'; });
-    const panel = win('DRAW MODE', [
-      h('p', { class: 'small', text: 'click or drag on YOURS to paint. pick a character:' }), pal,
-      h('div', { class: 'row' }, btn('clear', () => { pr.paint = blank.slice(); paint(); save(); }), learn, btn('back to code', () => { pr.drawMode = false; save(); location.reload(); })),
-      h('p', { class: 'muted small', text: 'no code needed. your score here is just for you: it is not on the leaderboard or your streak.' }), codeView,
-    ], { cls: 'flex', right: 'not ranked' });
-    right.replaceChildren(panel, stdWin);
-    log('no-code mode: paint the picture. not ranked.', 'you');
-    const paint = () => {
-      setY && setY(gridEl(pr.paint, { marks: diff(target, pr.paint) }));
-      const pct = score(target, pr.paint);
-      paintScore(pct, false);
-      if (pct > pr.best) { pr.best = pct; pr.bestRows = pr.paint.slice(); }
-      if (pct === 100 && !pr.done) { pr.done = true; pr.day = today(); save(); refresh(); log('painted it! 100% (no-code mode, not ranked)', 'ok'); toast('painted it!'); }
-      tierTxt.textContent = `${tierName(pct, festive)} · draw mode`;
-    };
-    const cellAt = (e) => {
-      const g = yBox.querySelector('pre.grid'); if (!g) return null;
-      const r = g.getBoundingClientRect(), x = Math.floor(((e.clientX - r.left) / r.width) * p.w), y = Math.floor(((e.clientY - r.top) / r.height) * p.h);
-      return x >= 0 && y >= 0 && x < p.w && y < p.h ? [x, y] : null;
-    };
-    let down = false;
-    const put = (e) => {
-      const c = cellAt(e); if (!c) return;
-      const [x, y] = c, row = pr.paint[y];
-      if (row[x] === cur) return;
-      pr.paint[y] = row.slice(0, x) + cur + row.slice(x + 1); paint();
-    };
-    yBox.classList.add('paintable');
-    yBox.addEventListener('pointerdown', (e) => { down = true; yBox.setPointerCapture(e.pointerId); put(e); e.preventDefault(); });
-    yBox.addEventListener('pointermove', (e) => { if (down) put(e); });
-    yBox.addEventListener('pointerup', () => { down = false; save(); });
-    requestAnimationFrame(paint);
-  }
-  if (pr.drawMode) requestAnimationFrame(() => requestAnimationFrame(() => enterDraw(false)));
-
   let busy = false;
   async function run() {
     if (busy) return;
@@ -892,7 +857,7 @@ function playView(id) {
     if (!r.ok) log(`error: ${r.error}`, 'err');
     const rows = (r.rows && r.rows.length === p.h) ? r.rows : blank;
     const pct = score(target, rows);
-    const practice = finished() || pr.assisted;
+    const practice = finished();
     if (!practice) {
       pr.runs.push(pct);
       if (pct >= pr.best || !pr.bestRows) { pr.best = Math.max(pr.best, pct); pr.bestRows = rows; pr.bestCode = code; }
@@ -905,21 +870,21 @@ function playView(id) {
     showYours(rows, diff(target, rows));
     paintScore(pct, true);
     tierTxt.textContent = tierName(pct, festive);
-    log(`${pct}%  ${tierName(pct, festive)}  (${r.ms ?? '?'}ms)${practice ? '  [practice]' : ''}`, pct === 100 ? 'ok' : '');
+    const runC = codeScore({ chars: countChars(code), par: parOf(p), runs: practice ? 1 : pr.runs.length, visual: pct });
+    log(`visual ${pct}%  ${tierName(pct, festive)}  ·  code ${runC}% (${countChars(code)} chars${parOf(p) ? ` / par ${parOf(p)}` : ''})  (${r.ms ?? '?'}ms)${practice ? '  [practice]' : ''}`, pct === 100 ? 'ok' : '');
     busy = false; runBtn.disabled = false; setMode(document.activeElement === ed.ta ? 'INSERT' : 'NORMAL');
     if (!practice && (pct === 100 || pr.runs.length >= MAX_RUNS)) await finish(false);
     else refresh();
   }
 
   async function finish(ask) {
-    if (pr.assisted) { pr.done = true; pr.day = today(); save(); refresh(); return toast('saved (no-code mode: not ranked)'); }
     if (p.kind === 'versus') { pr.done = true; pr.day = today(); save(); refresh(); vsScored(p, pr.best); return showResult(); }
     if (camp || lesson) { pr.done = true; pr.day = today(); save(); refresh(); return showResult(); } // campaign is played on this device
     if (finished()) return showResult();
     if (ask && !confirm(`Lock in your best run (${pr.best}%)? You won't be able to improve it.`)) return;
     pr.done = true; pr.day = today(); pr.chars = pr.best === 100 ? countChars(pr.bestCode || '') : 0;
     save(); refresh();
-    log(`submitted: ${pr.best}% in ${pr.runs.length} runs`, 'ok');
+    log(`submitted: visual ${pr.best}% · code ${codePct(p, pr) ?? '--'}% in ${pr.runs.length} runs`, 'ok');
     pr.stats = null; pr.statsErr = null;
     showResult();
     const res = await api('result', { puzzle: id, player: store.player, output: pr.bestRows || blank, runs: pr.runs.length, code: pr.bestCode || '', nick: store.nick || '' });
@@ -933,12 +898,23 @@ function playView(id) {
   onCleanup(() => { pr.code = ed.ta.value; save(); });
 }
 
+/* ---------- the two scores: visual accuracy (how right the picture is) and code accuracy (how well it is made) ---------- */
+/** Par: the character count to beat. The reference solution, or in versus the friend's own code. */
+const parOf = (p) => (p.kind === 'versus' ? +p.made || 0 : p.src ? countChars(p.src) : 0);
+/** Code accuracy of the best run, or null for old hand-painted solves (they had no code). */
+const codePct = (p, pr) => (pr.assisted ? null : codeScore({ chars: countChars(pr.bestCode || ''), par: parOf(p), runs: pr.runs.length, visual: pr.best }));
+const codeLine = (p, pr) => {
+  const c = codePct(p, pr), n = countChars(pr.bestCode || ''), par = parOf(p);
+  if (c == null) return 'code accuracy: none (solved by hand before draw mode was retired)';
+  return `${n} chars${par ? ` vs par ${par}` : ''} · ${pr.runs.length} run${pr.runs.length === 1 ? '' : 's'}`;
+};
+
 /* ---------- result dialog ---------- */
 function shareText(p, pr) {
   const tiles = pr.runs.map((v) => tile(v, p.festive)).join('');
   const name = p.kind === 'advent' ? `Codel 🎄 Door ${p.n}` : p.kind === 'campaign' ? `Codel season 1 · level ${p.n}` : p.kind === 'lesson' ? `Codel learn · lesson ${p.n}` : `Codel ${p.date} ${p.tier}`;
-  const golf = pr.best === 100 && pr.chars ? ` · ${pr.chars} chars` : '';
-  return `${name} · ${tierName(pr.best, p.festive)}\n${tiles} ${pr.best}% in ${pr.runs.length}/${MAX_RUNS}${golf}\n${location.origin}${location.pathname}`;
+  const c = codePct(p, pr), n = countChars(pr.bestCode || '');
+  return `${name} · ${tierName(pr.best, p.festive)}\n${tiles} visual ${pr.best}% · code ${c ?? '--'}%\n${pr.runs.length}/${MAX_RUNS} runs${n ? ` · ${n} chars` : ''}\n${location.origin}${location.pathname}`;
 }
 async function doShare(text) {
   try {
@@ -989,9 +965,12 @@ function versusEl(p, pr) {
 function resultDialog(p, pr) {
   if (p.kind === 'versus') return vsResultDialog(p, pr);
   const dlg = $('#resDlg'), body = $('#resBody');
-  const text = shareText(p, pr);
-  const big = h('pre', { class: 'bigscore', style: null, text: bigText(`${pr.best}%`) });
+  const text = shareText(p, pr), animate = !dlg.open, cp = codePct(p, pr);
+  const big = h('pre', { class: 'bigscore', 'aria-label': `visual accuracy ${pr.best}%`, text: bigText(`${animate ? 0 : pr.best}%`) });
   big.style.fontSize = '10px';
+  const bigC = h('pre', { class: 'bigscore acc2', 'aria-label': `code accuracy ${cp ?? 0}%`, text: bigText(`${animate || cp == null ? 0 : cp}%`) });
+  bigC.style.fontSize = '10px';
+  const pic = h('div', { class: 'respic' });
   const s = pr.stats;
   const camp = p.kind === 'campaign' || p.kind === 'lesson', isLesson = p.kind === 'lesson';
   const again = () => { pr.runs = []; pr.done = false; save(); closeRes(); route(); };
@@ -1015,17 +994,95 @@ function resultDialog(p, pr) {
   const inner = h('div', {},
     h('div', { class: 'res-grid' },
       h('div', {},
-        h('div', { class: 'scorebox' }, big, h('div', {}, h('div', { class: 'tier', text: tierName(pr.best, p.festive) }), runsEl(pr.runs, p.festive))),
-        versusEl(p, pr),
+        pic,
+        h('div', { class: 'scores2' },
+          h('div', { class: 'scorebox rv rv1' }, h('div', {}, h('div', { class: 'muted small', text: 'VISUAL ACCURACY' }), big), h('div', {}, h('div', { class: 'tier', text: tierName(pr.best, p.festive) }), runsEl(pr.runs, p.festive))),
+          h('div', { class: 'scorebox rv rv2' }, h('div', {}, h('div', { class: 'muted small', text: 'CODE ACCURACY' }), bigC), h('div', { class: 'small muted', text: codeLine(p, pr) }))),
+        h('div', { class: 'rv rv3' }, versusEl(p, pr),
         h('pre', { class: 'share-pre', text: text }),
-        h('div', { class: 'row' }, btn('SHARE', () => doShare(text), { primary: true }),
-          btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% on ${p.kind === 'advent' ? `Codel door ${p.n}` : p.kind === 'campaign' ? `Codel level ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
-          nextLink(p), btn('close', () => dlg.close()))),
-      h('div', {}, h('p', { class: 'acc', text: camp ? (isLesson ? '# learn' : '# campaign') : '# global' }), global,
+        h('div', { class: 'row' }, btn('SHARE', () => doShare(text), { primary: true }), btn('share video', (e) => shareVideo(p, pr, e.currentTarget), { title: 'A short video of your picture being built, with both scores' }),
+          btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% visual · ${cp ?? 0}% code on ${p.kind === 'advent' ? `Codel door ${p.n}` : p.kind === 'campaign' ? `Codel level ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
+          pr.bestRows ? btn('set as wallpaper', () => wallpaperDialog({ rows: pr.bestRows, code: pr.bestCode || '', w: p.w, h: p.h, title: p.title })) : '',
+          nextLink(p), btn('close', () => dlg.close())))),
+      h('div', { class: 'rv rv3' }, h('p', { class: 'acc', text: camp ? (isLesson ? '# learn' : '# campaign') : '# global' }), global,
         pr.best < 100 && p.hint ? h('p', { class: 'hint', text: `hint for next time: ${p.hint}` }) : '',
         h('details', { class: 'peek' }, h('summary', { text: 'peek at the reference solution' }), h('pre', { text: p.src.replace(/^\(x, y(, W, H(, P)?)?\) =>\s*/, 'draw = (x, y) => ') })))));
-  body.replaceChildren(win(p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : camp ? `${isLesson ? 'LESSON' : 'LEVEL'} ${p.n} · RESULT` : 'RESULT', inner, { cls: 'solid hot', right: p.title }));
+  body.replaceChildren(win(p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : camp ? `${isLesson ? 'LESSON' : 'LEVEL'} ${p.n} · RESULT` : 'RESULT', inner, { cls: `solid hot ${animate ? 'anim' : ''}`, right: p.title }));
   if (!dlg.open) dlg.showModal();
+  revealResult(inner, pic, pr.bestRows, p, [[big, pr.best], [bigC, cp ?? 0]], animate);
+}
+/**
+ * The result plays as a little film: your picture builds row by row, then the two scores count up,
+ * then the rest slides in. Reduced motion shows it all at once.
+ */
+async function revealResult(root, pic, rows, p, counters, animate) {
+  if (rows && rows.length) {
+    const g = gridEl(rows, { tint: true, marks: diff(renderRef(p), rows) });
+    fitInto(pic, g, p.w, p.h, { max: 12 });
+    if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const live = gridEl(rows.map((r) => ' '.repeat(r.length)));
+      fitInto(pic, live, p.w, p.h, { max: 12 });
+      await decode([...live.querySelectorAll('.gr')], rows, Math.min(1400, 300 + rows.length * 40));
+      fitInto(pic, g, p.w, p.h, { max: 12 });
+    }
+  }
+  if (!animate) { root.querySelectorAll('.rv').forEach((e) => e.classList.add('in')); return; }
+  const step = (ms) => new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
+  for (let i = 0; i < counters.length; i++) {
+    const [el, to] = counters[i];
+    root.querySelector(`.rv${i + 1}`)?.classList.add('in');
+    countUp(el, 0, to, 700, (v) => bigText(`${v}%`));
+    await step(750);
+  }
+  root.querySelectorAll('.rv').forEach((e) => e.classList.add('in'));
+}
+
+/* ---------- the result as a short video: the picture builds, then both scores count up ---------- */
+function resultFilm(p, pr) {
+  const W = 1080, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { alpha: false }), rows = pr.bestRows || [], cs = getComputedStyle(document.body);
+  const acc = cs.getPropertyValue('--acc').trim() || '#00d4ff', acc2 = cs.getPropertyValue('--acc2').trim() || '#ffb000', acc3 = cs.getPropertyValue('--acc3').trim() || '#33ff66';
+  const font = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  const cols = Math.max(1, ...rows.map((r) => r.length)), n = Math.max(1, rows.length);
+  g.font = `100px ${font}`; const cw = g.measureText('M').width / 100;
+  const size = Math.min((W * 0.86) / (cols * cw), (H * 0.5) / (n * 1.15)), x0 = (W - cols * cw * size) / 2, y0 = 170;
+  const cp = codePct(p, pr) ?? 0, title = p.kind === 'advent' ? `door ${p.n} · ${p.title}` : p.kind === 'versus' ? `versus · ${p.title}` : `${p.title}`;
+  const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+  /** Draw frame at time t (seconds). The film is 6 seconds. */
+  const frame = (t) => {
+    g.fillStyle = '#04080f'; g.fillRect(0, 0, W, H);
+    g.textBaseline = 'top'; g.font = `44px ${font}`; g.fillStyle = acc; g.fillText('codel', 60, 60);
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.font = `32px ${font}`; g.fillText(title.slice(0, 42), 60, 116);
+    const shown = Math.floor(ease(t / 2.4) * n * cols);
+    g.font = `${size}px ${font}`; g.fillStyle = acc; g.shadowColor = acc; g.shadowBlur = size * 0.35;
+    rows.forEach((r, y) => { const k = Math.max(0, Math.min(cols, shown - y * cols)); if (k) g.fillText(r.slice(0, k), x0, y0 + y * size * 1.15); });
+    g.shadowBlur = 0;
+    const big = (label, v, col, x) => { g.font = `30px ${font}`; g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText(label, x, 760); g.font = `120px ${font}`; g.fillStyle = col; g.fillText(`${v}%`, x, 800); };
+    big('VISUAL ACCURACY', Math.round(ease((t - 2.6) / 0.9) * pr.best), acc3, 60);
+    big('CODE ACCURACY', Math.round(ease((t - 3.4) / 0.9) * cp), acc2, 580);
+    if (t > 4.4) { g.font = `30px ${font}`; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText(`${countChars(pr.bestCode || '')} chars · ${pr.runs.length} run${pr.runs.length === 1 ? '' : 's'} · can you beat it?`, 60, 980); }
+  };
+  return { canvas: c, frame, seconds: 6 };
+}
+async function shareVideo(p, pr, button) {
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+  const type = types.find((t) => self.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  const film = resultFilm(p, pr);
+  if (!type || !film.canvas.captureStream) return toast('this browser cannot make videos: share the text instead');
+  const label = button && button.querySelector('.bl'); if (button) button.disabled = true;
+  if (label) label.textContent = 'filming...';
+  const rec = new MediaRecorder(film.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 6e6 }), parts = [];
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const done = new Promise((res) => { rec.onstop = () => res(new Blob(parts, { type: type.split(';')[0] })); });
+  film.frame(0); rec.start(250);
+  const t0 = performance.now();
+  await new Promise((res) => { const tick = (now) => { const t = (now - t0) / 1000; film.frame(Math.min(t, film.seconds)); if (t < film.seconds + 0.4) requestAnimationFrame(tick); else res(); }; requestAnimationFrame(tick); });
+  rec.stop();
+  const blob = await done, ext = blob.type.includes('mp4') ? 'mp4' : 'webm', name = `codel-${p.id}.${ext}`;
+  if (button) button.disabled = false; if (label) label.textContent = 'share video';
+  const file = new File([blob], name, { type: blob.type });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: shareText(p, pr) }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  download(blob, name); toast('video saved: check your downloads');
 }
 
 /* ================================================================== */
@@ -1254,12 +1311,11 @@ function studioView() {
     const url = `${location.origin}${location.pathname}#/vs/p/${b64e({ ...vsMe(), r: 1, title: (title.value.trim() || 'untitled').slice(0, 30), w: snap.w, h: snap.h, rows: snap.rows.join('\n'), made, b })}`;
     copyLink(url, 'link copied: your friend has to match it in code');
   }, { title: 'Send this picture as a versus challenge: your friend has to recreate it in code' });
-  const wallBtn = btn('save as wallpaper', async () => {
+  const wallBtn = btn('set as wallpaper', async () => {
     const snap = await live.snap();
     if (!snap.rows) return toast('run your code first');
-    download(await asciiWallpaper(snap.rows), `codel-${(title.value.trim() || 'studio').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-3840x2160.png`);
-    toast('wallpaper saved: check your downloads');
-  }, { title: 'Download a 4K picture of your canvas to use as a desktop wallpaper' });
+    wallpaperDialog({ rows: snap.rows, code: ed.ta.value, w: snap.w, h: snap.h, title: title.value.trim() || 'studio' });
+  }, { title: 'Make this your phone or desktop wallpaper: a picture, or live so it keeps running' });
   const pubWin = win('PUBLISH', [h('div', { class: 'row' }, title, nick, pubBtn), h('div', { class: 'row' }, sendBtn, wallBtn), enterLbl, out], { cls: 'pubwin', right: API_OFF ? 'gallery offline here' : 'public gallery' });
   const cBox = h('div', { class: 'livebox' }, live.el);
   const cWin = win('CANVAS', cBox, { right: `${size[0]}x${size[1]}`, foot: 'click to focus · keys, mouse, touch' });
@@ -1396,7 +1452,8 @@ async function artView(id) {
     toast(r && !r.error ? 'reported. thank you.' : 'could not report');
   });
   const shareB = btn(`share${a.shares ? ` · ${a.shares}` : ''}`, () => shareArt(a, shareB), { title: 'Share a link to this piece' });
-  const remix = btn('remix', () => { store.studio.code = a.code; store.studio.v2 = 1; const i = SIZES.findIndex(([w, hh]) => w === a.w && hh === a.h); if (i >= 0) store.studio.size = i; save(); location.hash = '#/studio'; });
+  const remix = btn('remix', () => { backupStudio(store.studio.code); store.studio.code = a.code; store.studio.v2 = 1; const i = SIZES.findIndex(([w, hh]) => w === a.w && hh === a.h); if (i >= 0) store.studio.size = i; save(); location.hash = '#/studio'; });
+  const wallB = btn('set as wallpaper', () => wallpaperDialog({ rows: a.output, code: a.code, w: a.w, h: a.h, title: a.title }));
   const out = h('div', { class: 'stdout' });
   let live = null;
   const runB = btn('▶ RUN LIVE', () => {
@@ -1415,7 +1472,7 @@ async function artView(id) {
   const keys = (e) => { if (e.target.closest?.('input, textarea, iframe') || $('dialog[open]')) return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); };
   addEventListener('keydown', keys); onCleanup(() => removeEventListener('keydown', keys));
   main.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'row' }, btn('gallery', null, { href: '#/gallery' }), at >= 0 ? prevB : '', at >= 0 ? nextB : '', runB, ...(a.featured ? [] : [likeB]), shareB, remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${byName(a)}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
+    h('div', { class: 'row' }, btn('gallery', null, { href: '#/gallery' }), at >= 0 ? prevB : '', at >= 0 ? nextB : '', runB, ...(a.featured ? [] : [likeB]), shareB, remix, wallB, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${byName(a)}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
     w, out,
     h('details', { class: 'peek' }, h('summary', { text: 'view code' }), h('pre', { text: a.code })),
     a.featured ? '' : commentsWin(a)));
@@ -1432,7 +1489,11 @@ function statsView() {
   const st = streaks();
   setStatus(`player ${store.player.slice(0, 6)} · ${store.nick || 'anon'}`);
   const cell = (v, k) => h('div', {}, h('pre', { class: 'v', text: bigText(String(v)) }), h('div', { class: 'k', text: k }));
-  const top = win('STATS', h('div', { class: 'bigstats' }, cell(st.played, 'played'), cell(st.solved, 'solved'), cell(st.perfect, 'perfect'), cell(st.cur, 'streak'), cell(st.best, 'best streak')), { right: 'stored on this device' });
+  // both scores across every finished puzzle: visual (picture) and code (short code, few runs)
+  const fin = Object.entries(store.progress).map(([id, pr]) => [getPuzzle(id), pr]).filter(([q, pr]) => q && pr.done && !pr.assisted);
+  const avg = (f) => (fin.length ? Math.round(fin.reduce((s2, x) => s2 + f(x), 0) / fin.length) : 0);
+  const avgV = avg(([, pr]) => pr.best), avgC = avg(([q, pr]) => codePct(q, pr) || 0);
+  const top = win('STATS', h('div', { class: 'bigstats' }, cell(st.played, 'played'), cell(st.solved, 'solved'), cell(st.perfect, 'perfect'), cell(`${avgV}%`, 'visual acc'), cell(`${avgC}%`, 'code acc'), cell(st.cur, 'streak'), cell(st.best, 'best streak')), { right: 'stored on this device' });
   top.style.gridColumn = '1 / -1';
   const adv = h('div', { class: 'hist' }, ...ADVENT.map((d) => {
     const pr = store.progress[adventId(d.n)];
@@ -1440,7 +1501,7 @@ function statsView() {
     return h('div', { class: pr?.best === 100 ? 'me' : '', text: `${pad2(d.n)} ${d.title.padEnd(18).slice(0, 18)} ${open ? `${bar(pr?.best || 0, 12)} ${String(pr?.best || 0).padStart(3)}%${pr?.done ? '' : pr?.runs?.length ? ' ..' : ''}` : '░ locked'}` });
   }));
   const hist = Object.entries(store.progress).filter(([id, p]) => id.startsWith('daily') && p.runs.length).sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); return h('div', { text: `${q.date} ${q.tier.padEnd(6)} ${p.runs.map((v) => tile(v, false)).join('')} ${p.best}%` }); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
+  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); return h('div', { text: `${q.date} ${q.tier.padEnd(6)} ${p.runs.map((v) => tile(v, false)).join('')} v ${String(p.best).padStart(3)}% · c ${String(p.done ? codePct(q, p) ?? '--' : '--').padStart(3)}%` }); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
   const nickIn = h('input', { maxlength: 16, value: store.nick || '', placeholder: 'leaderboard name', 'aria-label': 'Leaderboard name' });
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
@@ -1562,6 +1623,87 @@ function asciiWallpaper(rows, W = 3840, H = 2160) {
   g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.18)'; g.font = `${Math.round(H / 60)}px ${font}`;
   g.fillText('codel', W - H / 60 * 5, H - H / 60 * 2);
   return new Promise((res) => c.toBlob(res, 'image/png'));
+}
+
+/* ---------- set as wallpaper: a still picture at your exact screen size, or a live one that keeps running ---------- */
+const isPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** This device's screen in real pixels, the way round it is held right now. */
+function screenPx() {
+  const dpr = devicePixelRatio || 1;
+  let W = Math.round(screen.width * dpr), H = Math.round(screen.height * dpr);
+  if ((innerWidth > innerHeight) !== (W > H)) [W, H] = [H, W];
+  return [W, H];
+}
+/**
+ * One button for every creation. src: { rows } for a picture, plus { code, w, h } when it can run live,
+ * or { zen } for a zen design (still + live + 10 second video).
+ */
+function wallpaperDialog(src) {
+  const dlg = $('#resDlg'), phone = isPhone(), [SW, SH] = screenPx();
+  const name = (src.title || 'codel').replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '') || 'codel';
+  const render = (W, H) => (src.zen ? plasma.exportPNG(W, H, Math.max(W, H) / Math.max(innerWidth, innerHeight)) : asciiWallpaper(src.rows, W, H));
+  const tip = h('p', { class: 'small acc3' });
+  async function still(W, H, label) {
+    toast('drawing your wallpaper...');
+    const blob = await render(W, H), file = `codel-${name}-${W}x${H}.png`;
+    if (phone) {
+      const f = new File([blob], file, { type: 'image/png' });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          await navigator.share({ files: [f] });
+          tip.textContent = isApple() ? 'iPhone: tap Save Image, then in Photos tap Share → Use as Wallpaper.' : 'Android: pick "Set as wallpaper" in the share sheet (or save it, then Photos → Use as).';
+          return;
+        }
+      } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    download(blob, file);
+    tip.textContent = phone ? 'saved: open it in your photos and use it as your wallpaper.' : `saved ${label}: right-click it → Set Desktop Picture (mac) or Set as desktop background (windows).`;
+  }
+  const payload = src.zen ? encodeWall({ k: 'z', z: src.zen }) : src.code ? encodeWall({ k: 'c', c: src.code, w: src.w, h: src.h, t: src.title || '' }) : null;
+  const liveUrl = payload ? `${location.origin}${location.pathname}#/wall/${payload}` : '';
+  const liveBox = payload ? h('div', {},
+    h('p', { class: 'acc', text: '# live wallpaper: your code keeps running on your desktop' }),
+    h('div', { class: 'row' }, btn('copy live wallpaper link', async () => { try { await navigator.clipboard.writeText(liveUrl); toast('live wallpaper link copied'); } catch (e) { prompt('copy this link', liveUrl); } }, { primary: !phone }), btn('preview it', null, { href: `#/wall/${payload}` })),
+    h('div', { class: 'small' },
+      h('div', { text: 'mac: get the free app Plash (Mac App Store) → Add Website → paste the link.' }),
+      h('div', { text: 'windows: get the free app Lively Wallpaper → Add Wallpaper → paste the link. (Wallpaper Engine\'s web wallpaper works too.)' })))
+    : src.code ? h('p', { class: 'muted small', text: 'live wallpaper needs plain ASCII code under 12,000 characters: this one can still be a picture.' }) : '';
+  const recB = src.zen ? btn('save a 10s looping video', async () => {
+    const lab = recB.querySelector('.bl'); recB.disabled = true;
+    try { const blob = await plasma.record(10, (n) => { lab.textContent = `recording... ${10 - n}`; }); download(blob, `codel-${name}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`); tip.textContent = isApple() ? 'iPhone: turn the video into a Live Photo with a converter app, then use it as your wallpaper.' : 'Android: set it with a video wallpaper app.'; } catch (e) { toast(e.message); }
+    recB.disabled = false; lab.textContent = 'save a 10s looping video';
+  }) : '';
+  $('#resBody').replaceChildren(win('SET AS WALLPAPER', [
+    h('p', { class: 'acc', text: `# picture · sized for this ${phone ? 'phone' : 'screen'} (${SW} x ${SH})` }),
+    h('div', { class: 'row' }, btn(phone ? 'set as wallpaper' : `download ${SW}x${SH}`, () => still(SW, SH, 'for your screen'), { primary: true }),
+      ...(phone ? [] : [btn('4K', () => still(3840, 2160, '4K')), btn('5K', () => still(5120, 2880, '5K'))])),
+    tip,
+    phone ? '' : liveBox,
+    recB ? h('div', { class: 'row' }, recB) : '',
+    phone && payload ? h('details', { class: 'zhow' }, h('summary', { text: 'live wallpaper on a computer' }), liveBox) : '',
+    h('div', { class: 'row' }, btn('close', () => dlg.close())),
+  ], { cls: 'solid', right: src.title || '' }));
+  if (!dlg.open) dlg.showModal();
+}
+/** #/wall/<payload>: just the creation, full screen, running. Made to be a desktop wallpaper. */
+function wallView(payload) {
+  const d = decodeWall(payload || '');
+  if (!d) { toast('that wallpaper link is broken'); location.hash = '#/'; return; }
+  setTheme(false, false); document.body.classList.add('wall'); setStatus('');
+  onCleanup(() => document.body.classList.remove('wall'));
+  if (d.k === 'z') {
+    plasma.setZen(zclean(d.z));
+    main.replaceChildren();
+    onCleanup(() => plasma.setZen(null));
+    return;
+  }
+  const live = liveCanvas({});
+  main.replaceChildren(h('div', { class: 'wallbox' }, live.el));
+  const go = () => (document.hidden ? live.stop() : live.run(d.c, d.w, d.h)); // pause when nobody can see it
+  document.addEventListener('visibilitychange', go);
+  onCleanup(() => { document.removeEventListener('visibilitychange', go); live.stop(); });
+  live.run(d.c, d.w, d.h);
 }
 
 function zenView(shared) {
@@ -1688,7 +1830,8 @@ PI TAU   + - * / % ** < > == ? : && ||` })));
       const url = `${location.origin}${location.pathname}#/zen/${b64e(z)}`;
       try { await navigator.clipboard.writeText(url); toast('link copied: anyone who opens it sees your design'); } catch (e) { prompt('copy this link', url); }
     })),
-    row('wallpaper', sizeSel, btn('download png', () => png(), { primary: true })),
+    row('wallpaper', btn('set as wallpaper', () => wallpaperDialog({ zen: { ...z }, title: 'zen' }), { primary: true, title: 'Picture at your screen size, a live wallpaper link, or a looping video' })),
+    row('', sizeSel, btn('download png', () => png())),
     row('', recBtn),
     h('details', { class: 'zhow' }, h('summary', { text: 'how do I set it as my wallpaper?' }),
       h('div', { class: 'small' },
@@ -1754,7 +1897,7 @@ PI TAU   + - * / % ** < > == ? : && ||` })));
     else if (e.key === 'h') hide(!panel.classList.contains('gone'));
   };
   addEventListener('pointermove', wake); addEventListener('keydown', keys); wake();
-  onCleanup(() => { removeEventListener('pointermove', wake); removeEventListener('keydown', keys); clearTimeout(idle); document.body.classList.remove('zen'); plasma.setZen(null); });
+  onCleanup(() => { removeEventListener('pointermove', wake); removeEventListener('keydown', keys); clearTimeout(idle); document.body.classList.remove('zen'); plasma.setZen(null); plasma.clearInk(); });
 }
 
 /* ---------- campaign: season 1, 100 levels in 10 chapters. every 10th level is a boss ---------- */
@@ -1937,7 +2080,6 @@ advent door                   ${BIT} +5
 clear a campaign level        ${BIT} 25 + level/2 (+10 for 100%)
 win a versus round            ${BIT} 15
 every badge                   ${BIT} ${BADGE_BITS}
-draw mode (no code)           half bits
 
 common items (under ${FREE_BELOW} ${BIT}) are free for everyone.
 if you bought any before, those bits are back in your wallet.` })),
@@ -1949,7 +2091,7 @@ if you bought any before, those bits are back in your wallet.` })),
 const BLK = {
   S: ['████', '█   ', '████', '   █', '████'], H: ['█  █', '█  █', '████', '█  █', '█  █'], O: ['████', '█  █', '█  █', '█  █', '████'],
   P: ['████', '█  █', '████', '█   ', '█   '], R: ['███ ', '█  █', '███ ', '█ █ ', '█  █'], F: ['████', '█   ', '███ ', '█   ', '█   '],
-  I: ['███', ' █ ', ' █ ', ' █ ', '███'], L: ['█   ', '█   ', '█   ', '█   ', '████'], E: ['████', '█   ', '███ ', '█   ', '████'],
+  I: ['███', ' █ ', ' █ ', ' █ ', '███'], T: ['███', ' █ ', ' █ ', ' █ ', ' █ '], Y: ['█ █', '█ █', ' █ ', ' █ ', ' █ '], L: ['█   ', '█   ', '█   ', '█   ', '████'], E: ['████', '█   ', '███ ', '█   ', '████'],
   V: ['█   █', '█   █', '█   █', ' █ █ ', '  █  '], U: ['█  █', '█  █', '█  █', '█  █', '████'],
 };
 function pageHead(word, tagline, extra) {
@@ -1958,6 +2100,54 @@ function pageHead(word, tagline, extra) {
   const el = h('header', { class: 'pagehead' }, h('pre', { class: 'logo phlogo', 'aria-label': word.toLowerCase(), text: rows.join('\n') }), tag, extra || '');
   typeInto(tag, tagline);
   return el;
+}
+
+/* ---------- history: the story of coding, then the hits you can open in the studio ---------- */
+const ERA_HIT = { 1970: 'life', 1972: 'pong', 1982: 'maze', 1985: 'plasma', '1980s': 'scroller' };
+/** Load a program into the studio. Whatever was there is kept first (code book > my code). */
+function openInStudio(code, w, hh, what) {
+  const st = store.studio;
+  const kept = backupStudio(st.code);
+  st.code = code; st.v2 = 1;
+  const i = SIZES.findIndex(([a, b]) => a === w && b === hh); if (i >= 0) st.size = i;
+  save(); location.hash = '#/studio';
+  toast(kept ? `${what} is in the studio. your old code is safe: code book > my code` : `${what} is in the studio`);
+}
+function historyView(sub, id) {
+  setTheme(false, true); setNav('history', 'history');
+  const tabs = h('div', { class: 'row' }, btn('timeline', null, { href: '#/history', cls: sub !== 'hits' ? 'on' : '' }), btn('the hits', null, { href: '#/history/hits', cls: sub === 'hits' ? 'on' : '' }));
+  if (sub !== 'hits') {
+    setStatus(`history · ${ERAS.length} moments, 1804 to today`);
+    const items = ERAS.map((e) => {
+      const hit = HITS.find((x) => x.id === ERA_HIT[e.year]);
+      return h('div', { class: 'era' },
+        h('div', { class: 'eyear acc2', text: e.year }),
+        h('pre', { class: 'eart acc', 'aria-hidden': 'true', text: e.art }),
+        h('div', { class: 'etext' }, h('b', { text: e.title }), h('p', { class: 'small', text: e.why }),
+          hit ? btn(`try it: ${hit.name}`, null, { href: `#/history/hits/${hit.id}`, cls: 'small' }) : ''));
+    });
+    main.replaceChildren(h('div', { class: 'page history' }, pageHead('HISTORY', '> from punched cards to you, in 18 steps'),
+      win('TIMELINE', [tabs, h('p', { class: 'muted small', text: 'how we got from looms to the code you write here. then open the hits: classic programs you can run, change and learn from.' }), h('div', { class: 'eras' }, ...items),
+        h('div', { class: 'row' }, btn('open the hits >', null, { href: '#/history/hits', primary: true }))], { cls: 'solid', right: '1804 → today' })));
+    return;
+  }
+  setStatus('history · the hits · open any of them in the studio');
+  const cards = HITS.map((hit) => {
+    const box = h('div', { class: 'hitpic' }), steps = h('div', { class: 'hitlearn hidden' },
+      h('ol', { class: 'small' }, ...hit.steps.map((s2) => h('li', { text: s2 }))), h('pre', { class: 'hitcode', text: hit.code }));
+    const learnB = btn('learn it', () => { steps.classList.toggle('hidden'); learnB.querySelector('.bl').textContent = steps.classList.contains('hidden') ? 'learn it' : 'hide'; });
+    const card = win(hit.name.toUpperCase(), [box, h('p', { class: 'small', text: hit.blurb }),
+      h('div', { class: 'row' }, btn('open in studio', () => openInStudio(hit.code, hit.w, hit.h, hit.name), { primary: true, title: 'Load it into the studio, where it runs and you can change it' }), learnB,
+        btn('copy', async () => { try { await navigator.clipboard.writeText(hit.code); toast('code copied'); } catch (e) { toast('copy failed'); } })),
+      steps], { cls: 'hit', right: hit.year });
+    card.id = `hit-${hit.id}`;
+    runCode(hit.code, hit.w, hit.h).then((r) => { if (r.rows && r.rows.length) fitInto(box, gridEl(r.rows, { tint: true }), hit.w, hit.h, { max: 9 }); });
+    if (hit.id === id) { steps.classList.remove('hidden'); learnB.querySelector('.bl').textContent = 'hide'; }
+    return card;
+  });
+  main.replaceChildren(h('div', { class: 'page history' }, pageHead('HISTORY', `> the hits: ${HITS.length} classic programs, written fresh for codel`),
+    win('THE HITS', [tabs, h('p', { class: 'muted small', text: 'each one is short. open it in the studio to watch it move and change the numbers, or press learn it for a walkthrough.' }), h('div', { class: 'hits' }, ...cards)], { cls: 'solid', right: 'run · change · learn' })));
+  if (id) requestAnimationFrame(() => document.getElementById(`hit-${id}`)?.scrollIntoView({ block: 'start' }));
 }
 
 /* ---------- profile: who you are, what you have earned ---------- */
@@ -1984,8 +2174,8 @@ function profileView() {
 streak   ${String(st.cur).padStart(4)}     best     ${String(st.best).padStart(4)}
 doors    ${String(doors).padStart(2)}/25     versus   ${String((store.vsHist || []).filter((x) => x.won).length).padStart(4)} won` }),
     h('div', { class: 'row' }, btn('shop', null, { href: '#/shop', primary: true }), btn('campaign', null, { href: '#/campaign' }), btn('versus', null, { href: '#/versus' })),
-  ], { cls: 'solid', right: `${R.badges.size}/${BADGES.length} badges` });
-  const badges = win('BADGES', h('div', { class: 'badges' }, ...BADGES.map((b) => {
+  ], { cls: 'solid', right: `${R.badges.size}/${BADGES.filter((b) => !b.retired || R.badges.has(b.id)).length} badges` });
+  const badges = win('BADGES', h('div', { class: 'badges' }, ...BADGES.filter((b) => !b.retired || R.badges.has(b.id)).map((b) => {
     const got = R.badges.has(b.id);
     return h('div', { class: `badge ${got ? 'got' : ''}`, title: `${b.name}: ${b.how}` },
       h('span', { class: 'bglyph', text: `[${b.glyph}]` }), h('span', { class: 'bname', text: b.name }), h('span', { class: 'bhow small', text: got ? `+${BADGE_BITS} ${BIT}` : b.how }));
@@ -2231,15 +2421,20 @@ function vsScored(p, pct) {
   save();
 }
 function vsResultDialog(p, pr) {
-  const dlg = $('#resDlg'), f = vsFriend(p.fid), won = pr.best >= 80;
-  $('#resBody').replaceChildren(win(`VERSUS · ROUND ${p.round}`, h('div', {},
-    h('pre', { class: 'bigscore', text: bigText(`${pr.best}%`) }),
+  const dlg = $('#resDlg'), f = vsFriend(p.fid), won = pr.best >= 80, animate = !dlg.open, cp = codePct(p, pr) ?? 0;
+  const big = h('pre', { class: 'bigscore', 'aria-label': `visual accuracy ${pr.best}%`, text: bigText(`${animate ? 0 : pr.best}%`) });
+  const bigC = h('pre', { class: 'bigscore acc2', 'aria-label': `code accuracy ${cp}%`, text: bigText(`${animate ? 0 : cp}%`) });
+  const pic = h('div', { class: 'respic' }), inner = h('div', {},
+    pic,
+    h('div', { class: 'scores2' }, h('div', { class: 'rv rv1' }, h('div', { class: 'muted small', text: 'VISUAL ACCURACY' }), big), h('div', { class: 'rv rv2' }, h('div', { class: 'muted small', text: 'CODE ACCURACY' }), bigC, h('div', { class: 'small muted', text: codeLine(p, pr) }))),
+    h('div', { class: 'rv rv3' },
     h('p', { class: won ? 'acc3' : 'acc', text: won ? `you matched it! round to you. +15 ${BIT}` : `${f.n || 'they'} stumped you. round to them.` }),
     h('pre', { class: 'vsscore', text: `you ${f.me}  -  ${f.them} ${f.n || 'them'}` }),
     h('p', { text: 'now it\'s your turn: make a picture for them. your score goes with it.' }),
-    h('div', { class: 'row' }, btn('make my picture', () => { closeRes(); location.hash = `#/vs/make/${p.fid}`; }, { primary: true }), btn('versus', () => { closeRes(); location.hash = '#/versus'; })),
-  ), { cls: 'solid hot', right: p.title }));
+    h('div', { class: 'row' }, btn('make my picture', () => { closeRes(); location.hash = `#/vs/make/${p.fid}`; }, { primary: true }), btn('share video', (e) => shareVideo(p, pr, e.currentTarget)), btn('versus', () => { closeRes(); location.hash = '#/versus'; }))));
+  $('#resBody').replaceChildren(win(`VERSUS · ROUND ${p.round}`, inner, { cls: `solid hot ${animate ? 'anim' : ''}`, right: p.title }));
   if (!dlg.open) dlg.showModal();
+  revealResult(inner, pic, pr.bestRows, p, [[big, pr.best], [bigC, cp]], animate);
 }
 /* ---------- versus: inbox, history and the online layer (groups, leagues, server inbox) ---------- */
 const VS_ON = () => !API_OFF;
@@ -2599,6 +2794,8 @@ function route() {
   else if (a === 'gallery') galleryView(['top', 'week'].includes(b) ? b : 'new');
   else if (a === 'art' && /^(\d+|f-[a-z]+)$/.test(b || '')) artView(b);
   else if (a === 'stats') statsView();
+  else if (a === 'history') historyView(b, c);
+  else if (a === 'wall') wallView(b);
   else if (a === 'c' && b) challengeView(b, c, d, e || '');
   else if (a === 'learn') learnView();
   else if (a === 'zen') zenView(b);
@@ -2617,7 +2814,7 @@ addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
-  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn', 7: '#/campaign', 8: '#/versus', z: '#/zen', s: '#/shop', p: '#/profile' }[e.key];
+  const go = { 1: '#/', 2: '#/classic', 3: '#/studio', 4: '#/gallery', 5: '#/stats', 6: '#/learn', 7: '#/campaign', 8: '#/versus', z: '#/zen', s: '#/shop', p: '#/profile', y: '#/history' }[e.key];
   if (go) { location.hash = go; e.preventDefault(); }
   else if (e.key === '?') { openHelp(); e.preventDefault(); }
   else if (e.key === 'm' || e.key === 'M') { toggleMusic(); e.preventDefault(); }

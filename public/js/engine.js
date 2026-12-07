@@ -113,3 +113,17 @@ export function tierName(pct, festive) {
   for (const [min, name] of festive ? TIERS_FESTIVE : TIERS_STANDARD) if (pct >= min) return name;
   return '';
 }
+
+/**
+ * Code accuracy, the second score next to visual accuracy (the % match above).
+ * It rewards finding the rule: short code against the puzzle's par (the reference
+ * solution, or the friend's own code in versus) and few runs. 75% length, 25% runs,
+ * then scaled by how right the picture is, so tiny code that draws nothing scores 0.
+ */
+export const RUN_COST = 15;
+export function codeScore({ chars, par, runs, visual }) {
+  if (!visual || !chars) return 0;
+  const len = par ? Math.min(1, par / chars) : 1;
+  const run = Math.max(0, 1 - (Math.max(1, runs || 1) - 1) * (RUN_COST / 100));
+  return Math.round((0.75 * len + 0.25 * run) * visual);
+}
