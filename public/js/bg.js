@@ -154,17 +154,17 @@ export function startPlasma(canvas) {
   const IW = 400, IH = 240, ink = new Float32Array(IW * IH);
   let painting = false, lastPaint = null;
 
-  const sizePx = () => (zen ? zen.size : innerWidth < 600 ? 10 : 11);
+  const sizePx = () => (zen ? zen.size : PHONE ? 13 : 12);
   // Phones: draw the background at 1x and ~15 fps, and size it to the tallest the screen can get, so the address bar
   // sliding in and out on scroll never forces the canvas to be thrown away and rebuilt (that churn crashes iOS Safari).
   const PHONE = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
-  const STEP = PHONE ? 66 : 42;
+  const STEP = PHONE ? 110 : 55; // background is decoration: ~15-18 fps keeps laptops cool and the page snappy
   let sizedW = 0, sizedH = 0;
   function resize() {
     const w = innerWidth, hgt = PHONE ? Math.max(innerHeight, screen.height || 0, screen.width || 0) : innerHeight;
     if (PHONE && !zen && w === sizedW && hgt <= sizedH) return; // only the toolbar moved: keep the canvas
     sizedW = w; sizedH = hgt;
-    dpr = PHONE ? 1 : Math.min(2, devicePixelRatio || 1);
+    dpr = zen && !PHONE ? Math.min(2, devicePixelRatio || 1) : 1; // 1x for the site background (4x fewer pixels on retina); zen keeps it sharp
     canvas.width = w * dpr; canvas.height = hgt * dpr;
     if (PHONE) { canvas.style.bottom = 'auto'; canvas.style.height = `${hgt}px`; } // drawn 1:1, the part under the toolbar is just off screen
     ctx.font = `${sizePx() * dpr}px ${FONT}`;

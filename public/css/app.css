@@ -871,7 +871,7 @@ body.wall #main { position: fixed; inset: 0; padding: 0; margin: 0; max-width: n
 /* ---------- traffic lights: red low · amber getting there · green clears (80%+) · glowing green perfect ---------- */
 .lamp { --tlc: var(--muted); min-width: 0; }
 .lamp.tl-red { --tlc: #ff5a5a; } .lamp.tl-amber { --tlc: #ffb000; } .lamp.tl-green, .lamp.tl-perfect { --tlc: #39ff6a; }
-.tlhead { display: flex; justify-content: space-between; align-items: center; gap: 1ch; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tlhead { display: flex; justify-content: flex-start; align-items: center; gap: 1ch; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .tlights { letter-spacing: .25em; font-size: 12px; }
 .tl { color: rgba(255, 255, 255, .13); transition: color .15s, text-shadow .15s; }
 .tl-red .tlr, .tl-amber .tla, .tl-green .tlg, .tl-perfect .tlg { color: var(--tlc); text-shadow: 0 0 6px var(--tlc); }
