@@ -105,8 +105,45 @@ export const ADVENT = [
       return c;
     } },
 
-  // week 2: circles, curves and outlines
-  { n: 8, title: 'Bauble', icon: '(o)', w: 29, h: 16, hint: 'A circle (squash x by 2), a zigzag band across it, a shine, and a cap with a hook.',
+  // week 2: circles, curves, outlines and patterns
+  { n: 8, title: 'Wreath', icon: '(@)', w: 35, h: 17, hint: 'A thick ring of leaves, berry clusters at a few angles (use cos and sin), and a bow with two tails at the bottom.',
+    draw: (x, y) => {
+      const dx = x - 17, dy = y - 7.5, d = hypot(dx / 2, dy), a = atan2(dy, dx / 2);
+      if (y >= 13 && abs(dx) <= 4) {
+        if (y == 13) return dx == 0 ? 'X' : dx < 0 ? '<' : '>';
+        return abs(dx) == y - 12 ? (dx < 0 ? '/' : '\\') : ' ';
+      }
+      if (d < 3.6 || d > 7.2) return ' ';
+      for (let k = 0; k < 5; k++) if (hypot(dx / 2 - 5.4 * cos(k * 1.26 - 1.9), dy - 5.4 * sin(k * 1.26 - 1.9)) < .8) return 'o';
+      return (floor(a * 9) + floor(d * 2)) % 3 ? '%' : '*';
+    } },
+
+  { n: 9, title: 'Gingerbread', icon: '\\o/', w: 31, h: 19, hint: 'Build one shape (head, body, arms, legs), then ink only its outline: a cell inside with a neighbour outside.',
+    draw: (x, y) => {
+      const I = (x, y) => hypot((x - 15) / 2, y - 3) <= 2.8 || hypot((x - 15) / 2, y - 10) <= 4.3 || (y >= 7 && y <= 9 && abs(x - 15) <= 13 - (y - 7)) || (y >= 12 && y <= 17 && abs(abs(x - 15) - 3 - (y - 12)) <= 2);
+      if (!I(x, y)) return ' ';
+      if (!I(x - 1, y) || !I(x + 1, y) || !I(x, y - 1) || !I(x, y + 1)) return '#';
+      const dx = x - 15;
+      if (y == 2 && abs(dx) == 2) return 'o';
+      if (y == 4 && abs(dx) <= 1) return dx ? (dx < 0 ? '\\' : '/') : '_';
+      if (dx == 0 && (y == 8 || y == 10 || y == 12)) return '@';
+      if (abs(dx) >= 10 && abs(dx) <= 11 && y == 8) return '~';
+      return ' ';
+    } },
+
+  { n: 10, title: 'Fairy Lights', icon: '~o~', w: 45, h: 13, hint: 'Two strands drooping between pegs (sin of the position). Pick the wire glyph by its slope, hang a bulb every 4 columns, and a glint under every other one.',
+    draw: (x, y) => {
+      for (const [top, off] of [[1, 0], [6, 11]]) {
+        const u = (x + off) % 22, t = u / 22, w = top + 2.6 * sin(PI * t), s = 2.6 * PI * cos(PI * t) / 22, r = round(w);
+        if (u == 0 && y <= r) return y == r ? 'Y' : y == r - 1 ? '|' : ' ';
+        if (y == r) return abs(s) > .35 ? (s > 0 ? '\\' : '/') : abs(s) > .15 ? '-' : '_';
+        if (u % 4 == 2 && y == r + 1) return 'oO@*'[((x + off) >> 2) % 4];
+        if (u % 8 == 2 && y == r + 2) return '.';
+      }
+      return ' ';
+    } },
+
+  { n: 11, title: 'Bauble', icon: '(o)', w: 29, h: 16, hint: 'A circle (squash x by 2), a zigzag band across it, a shine, a pattern of stars above the band and dots below, and a cap with a hook.',
     draw: (x, y) => {
       const dx = x - 14, ax = abs(dx);
       if (y == 0) return ax == 1 ? (dx < 0 ? '(' : ')') : ' ';
@@ -117,10 +154,68 @@ export const ADVENT = [
       if (hypot((x - 8) / 2, y - 5) < 1) return '.';
       if (y == 8) return x % 4 == 1 ? '/' : x % 4 == 2 ? '\\' : ' ';
       if (y == 9) return x % 4 == 0 ? '/' : x % 4 == 3 ? '\\' : ' ';
-      return y == 7 || y == 10 ? '-' : ' ';
+      if (y == 7 || y == 10) return '-';
+      if (y > 10) return (x + y * 2) % 5 == 0 ? 'o' : ' ';
+      return (x * 3 + y) % 7 == 0 ? '*' : ' ';
     } },
 
-  { n: 9, title: 'Snowman', icon: '_8_', w: 31, h: 18, hint: 'Three stacked circles, a hat, coal eyes, a carrot nose, buttons and stick arms.',
+  { n: 12, title: 'Holly', icon: '%o%', w: 45, h: 18, hint: 'Two pointed leaves with spiky edges (the width wobbles with sin along the leaf), a vein down each, and three shaded berries.',
+    draw: (x, y) => {
+      for (const [bx, by] of [[22, 5], [19, 7.4], [25, 7.4]]) {
+        const d = hypot((x - bx) / 2, y - by);
+        if (d < 1.7) return d < .8 && x < bx ? '.' : 'O';
+      }
+      for (const [cx, cy, a] of [[13, 10, -.28], [31, 10, .28]]) {
+        const u = (x - cx) / 2, v = y - cy, p = u * cos(a) + v * sin(a), q = -u * sin(a) + v * cos(a);
+        const hw = 3.1 * sqrt(max(0, 1 - pow(p / 8.5, 2))) - .9 * abs(sin(p * 1.25));
+        if (abs(q) <= hw) return abs(q) < .5 ? '-' : abs(q) > hw - .8 ? '#' : '%';
+      }
+      return ' ';
+    } },
+
+  { n: 13, title: 'Jingle Bell', icon: '/^\\', w: 31, h: 16, hint: 'The bell flares out as it goes down: half-width grows faster near the rim. Then a rim, a clapper, a loop with a holly sprig, and ringing lines that follow the flare.',
+    draw: (x, y) => {
+      const dx = x - 15, ax = abs(dx);
+      if (y == 0) return ax == 1 ? (dx < 0 ? '(' : ')') : dx == 0 ? '_' : ax >= 3 && ax <= 6 ? '%' : ' ';
+      if (y == 1 && ax >= 4 && ax <= 5) return 'o';
+      if (y == 13) return ax <= 13 ? '=' : ' ';
+      if (y == 14) return ax <= 1 ? (dx ? (dx < 0 ? '(' : ')') : '_') : ' ';
+      if (y > 13) return ' ';
+      const hw = (t) => 2.5 + (t - 1) * .5 + pow(max(0, t - 7), 2) * .2, w = hw(y), g = w - hw(y - 1);
+      if (ax <= w && ax > w - 1) return g > 1 ? (dx < 0 ? '/' : '\\') : (dx < 0 ? '(' : ')');
+      if (ax < w) return y == 1 ? '_' : y == 9 ? 'o' : y == 8 || y == 10 ? '~' : ' ';
+      const ring = ax - w;
+      if (y >= 9 && y <= 11 && (round(ring) == 2 || round(ring) == 4) && ax <= 15) return dx < 0 ? '(' : ')';
+      return ' ';
+    } },
+
+  { n: 14, title: 'Crescent Moon', icon: ' )*', w: 41, h: 17, hint: 'One circle minus a shifted circle makes a crescent. Stars from a hash of x and y. Hills: pick _ / \\ by the slope, and stand two pine trees on them.',
+    draw: (x, y, W, H) => {
+      const hl = (x) => H - 3 + 1.5 * sin(x / 7), g = round(hl(x)), s = round(hl(x + 1)) - round(hl(x - 1));
+      if (y > g) return ' ';
+      if (y == g) return s > 0 ? '\\' : s < 0 ? '/' : '_';
+      const t = [29, 35].find((tx) => abs(x - tx) <= y - round(hl(tx)) + 5);
+      if (t && y < round(hl(t))) return y == round(hl(t)) - 1 ? (x == t ? '|' : ' ') : '^';
+      const a = hypot((x - 14) / 2, y - 7), b = hypot((x - 19) / 2, y - 5.5);
+      if (a <= 6 && b > 5.4) return '#';
+      const h = (x * 73 + y * 151) % 97;
+      return a > 7 ? (h == 0 ? '*' : h < 3 ? '.' : h == 5 ? '+' : ' ') : ' ';
+    } },
+
+  // week 3: scenes built from parts, slopes and shading
+  { n: 15, title: 'Star of Wonder', icon: '-*-', w: 47, h: 21, hint: 'A five-pointed star: 10 corners alternating far and near. Test which side of its edge a cell is on, shade by distance from the centre, add rays.',
+    draw: (x, y) => {
+      const u = (x - 23) / 2, v = y - 11, d = hypot(u, v), a = (atan2(u, -v) + 2 * PI) % (2 * PI), j = floor(a / (PI / 5));
+      const C = (k) => { const r = k % 2 ? 3.8 : 10, t = k * PI / 5; return [r * sin(t), -r * cos(t)]; };
+      const [ax, ay] = C(j), [bx, by] = C(j + 1);
+      const side = (bx - ax) * (v - ay) - (by - ay) * (u - ax);
+      if (side * ((bx - ax) * (0 - ay) - (by - ay) * (0 - ax)) >= 0) return '@#*+:'[min(4, floor(d / 2.1))];
+      const k = abs(((a / (PI / 5)) % 1) - .5);
+      if (j % 2 == 0 && k > .5 - .02 - .4 / d && d < 14) return '.';
+      return (x * 11 + y * 19) % 53 == 0 ? '+' : ' ';
+    } },
+
+  { n: 16, title: 'Snowman', icon: '_8_', w: 31, h: 18, hint: 'Three stacked circles, a hat, coal eyes, a carrot nose, buttons and stick arms.',
     draw: (x, y) => {
       const dx = x - 15, ring = (cy, r) => hypot(dx / 2, y - cy) <= r;
       if (y == 0) return abs(dx) <= 2 ? '#' : ' ';
@@ -139,98 +234,45 @@ export const ADVENT = [
       return ' ';
     } },
 
-  { n: 10, title: 'Jingle Bell', icon: '/^\\', w: 31, h: 16, hint: 'The bell flares out as it goes down: half-width grows faster near the rim. Then a rim, a clapper and a loop on top.',
+  { n: 17, title: 'Christmas Pudding', icon: '~@~', w: 49, h: 22, hint: 'A sphere shaded by the angle to a light (the dot product of its normal), white icing that drips on a sine, holly on top, a plate.',
     draw: (x, y) => {
-      const dx = x - 15, ax = abs(dx);
-      if (y == 0) return ax == 1 ? (dx < 0 ? '(' : ')') : dx == 0 ? '_' : ' ';
-      if (y == 13) return ax <= 13 ? '=' : ' ';
-      if (y == 14) return ax <= 1 ? (dx ? (dx < 0 ? '(' : ')') : '_') : ' ';
-      if (y > 13) return ' ';
-      const hw = (t) => 2.5 + (t - 1) * .5 + pow(max(0, t - 7), 2) * .2, w = hw(y), g = w - hw(y - 1);
-      if (ax <= w && ax > w - 1) return g > 1 ? (dx < 0 ? '/' : '\\') : (dx < 0 ? '(' : ')');
-      if (ax < w) return y == 1 ? '_' : y == 9 ? 'o' : y == 8 || y == 10 ? '~' : ' ';
-      return ' ';
-    } },
-
-  { n: 11, title: 'Wreath', icon: '(@)', w: 35, h: 17, hint: 'A thick ring of leaves, berry clusters at a few angles (use cos and sin), and a bow with two tails at the bottom.',
-    draw: (x, y) => {
-      const dx = x - 17, dy = y - 7.5, d = hypot(dx / 2, dy), a = atan2(dy, dx / 2);
-      if (y >= 13 && abs(dx) <= 4) {
-        if (y == 13) return dx == 0 ? 'X' : dx < 0 ? '<' : '>';
-        return abs(dx) == y - 12 ? (dx < 0 ? '/' : '\\') : ' ';
+      const dx = x - 24, u = dx / 2 / 8.6, v = (y - 11) / 8.6, r = u * u + v * v;
+      if (y <= 2) {
+        if (abs(dx) <= 1 && y == 2) return 'o';
+        if (y >= 1 && abs(abs(dx) - 5) <= 3 - abs(y - 1.5) * 2) return '%';
+        return ' ';
       }
-      if (d < 3.6 || d > 7.2) return ' ';
-      for (let k = 0; k < 5; k++) if (hypot(dx / 2 - 5.4 * cos(k * 1.26 - 1.9), dy - 5.4 * sin(k * 1.26 - 1.9)) < .8) return 'o';
-      return (floor(a * 9) + floor(d * 2)) % 3 ? '%' : '*';
-    } },
-
-  { n: 12, title: 'Stocking', icon: '|_)', w: 29, h: 18, hint: 'A fluffy cuff, a striped leg, and a foot that bends right with a rounded toe. Patch the heel and toe.',
-    draw: (x, y) => {
-      if (y <= 2) return x >= 4 && x <= 17 ? ((x + y) % 2 ? 'O' : 'o') : ' ';
-      const leg = y <= 12 && x >= 6 && x <= 15, foot = y >= 10 && y <= 16 && hypot((x - 19) / 2.6, y - 13) <= 3.4 || (y >= 10 && y <= 16 && x >= 6 && x <= 19 && hypot((x - 10) / 2, y - 12) <= 4.2);
-      if (!leg && !foot) return ' ';
-      if (x >= 23 && foot) return '#';
-      if (x <= 9 && y >= 13) return '#';
-      return y % 3 == 0 ? '=' : ':';
-    } },
-
-  { n: 13, title: 'Gingerbread', icon: '\\o/', w: 31, h: 19, hint: 'Build one shape (head, body, arms, legs), then ink only its outline: a cell inside with a neighbour outside.',
-    draw: (x, y) => {
-      const I = (x, y) => hypot((x - 15) / 2, y - 3) <= 2.8 || hypot((x - 15) / 2, y - 10) <= 4.3 || (y >= 7 && y <= 9 && abs(x - 15) <= 13 - (y - 7)) || (y >= 12 && y <= 17 && abs(abs(x - 15) - 3 - (y - 12)) <= 2);
-      if (!I(x, y)) return ' ';
-      if (!I(x - 1, y) || !I(x + 1, y) || !I(x, y - 1) || !I(x, y + 1)) return '#';
-      const dx = x - 15;
-      if (y == 2 && abs(dx) == 2) return 'o';
-      if (y == 4 && abs(dx) <= 1) return dx ? (dx < 0 ? '\\' : '/') : '_';
-      if (dx == 0 && (y == 8 || y == 10 || y == 12)) return '@';
-      if (abs(dx) >= 10 && abs(dx) <= 11 && y == 8) return '~';
-      return ' ';
-    } },
-
-  { n: 14, title: 'Crescent Moon', icon: ' )*', w: 41, h: 17, hint: 'One circle minus a shifted circle makes a crescent. Stars from a hash of x and y. Hills: pick _ / \\ by the slope.',
-    draw: (x, y, W, H) => {
-      const hl = (x) => H - 3 + 1.5 * sin(x / 7), g = round(hl(x)), s = round(hl(x + 1)) - round(hl(x - 1));
-      if (y > g) return ' ';
-      if (y == g) return s > 0 ? '\\' : s < 0 ? '/' : '_';
-      const a = hypot((x - 14) / 2, y - 7), b = hypot((x - 19) / 2, y - 5.5);
-      if (a <= 6 && b > 5.4) return '#';
-      const h = (x * 73 + y * 151) % 97;
-      return a > 7 ? (h == 0 ? '*' : h < 3 ? '.' : h == 5 ? '+' : ' ') : ' ';
-    } },
-
-  { n: 15, title: 'Fairy Lights', icon: '~o~', w: 45, h: 13, hint: 'Two strands drooping between pegs (sin of the position). Pick the wire glyph by its slope, and hang a bulb every 4 columns.',
-    draw: (x, y) => {
-      for (const [top, off] of [[1, 0], [6, 11]]) {
-        const u = (x + off) % 22, t = u / 22, w = top + 2.6 * sin(PI * t), s = 2.6 * PI * cos(PI * t) / 22, r = round(w);
-        if (u == 0 && y <= r) return y == r ? 'Y' : y == r - 1 ? '|' : ' ';
-        if (y == r) return abs(s) > .35 ? (s > 0 ? '\\' : '/') : abs(s) > .15 ? '-' : '_';
-        if (u % 4 == 2 && y == r + 1) return 'oO@*'[((x + off) >> 2) % 4];
+      if (r <= 1) {
+        const z = sqrt(1 - r), l = max(0, -u * .5 - v * .6 + z * .62), drip = -.25 + .2 * sin(x * .75);
+        if (v < drip) return v > drip - .1 ? '~' : l > .6 ? '.' : ':';
+        return '+=*#%@'[5 - min(5, floor(l * 6))];
       }
+      if (y == 20) return abs(dx) <= 22 ? '=' : ' ';
+      if (y == 21) return abs(dx) <= 19 ? '"' : ' ';
       return ' ';
     } },
 
-  // week 3: scenes built from parts, slopes and shading
-  { n: 16, title: 'Gingerbread House', icon: '/#\\', w: 43, h: 20, hint: 'A pitched roof with snow on it, a chimney, scalloped icing, two cross windows, an arched door and candy on the corners.',
-    draw: (x, y, W, H) => {
-      const dx = x - 21, r = 2 * (y - 1);
-      if (x >= 29 && x <= 32 && y >= 1 && y <= 5 && abs(dx) > r) return y == 1 ? '=' : '#';
-      if (y <= 9) {
-        if (abs(dx) > r) return ' ';
-        if (!dx && y < 3) return '^';
-        if (abs(dx) >= r - 1) return dx < 0 ? '/' : '\\';
-        if (abs(dx) >= r - 4) return '~';
-        return y == 9 ? '=' : (x + y * 2) % 6 == 0 ? 'o' : ' ';
+  { n: 18, title: 'Stocking', icon: '|_)', w: 29, h: 18, hint: 'One shape (a leg plus a rounded foot), then only its outline: pick | / \ _ by which neighbours are outside. A fluffy cuff with a name, stripes, and patches on the heel and toe.',
+    draw: (x, y) => {
+      if (y == 0) return x == 5 ? '_' : x == 4 ? '(' : x == 6 ? ')' : ' ';
+      if (y <= 3) {
+        if (x < 3 || x > 18) return ' ';
+        if (y == 2) return x == 3 || x == 18 ? ':' : ' NOEL '[x - 8] || ' ';
+        return (x + y) % 2 ? 'O' : 'o';
       }
-      if (abs(dx) > 17) return y == H - 1 ? '_' : ' ';
-      if (y == 10) return abs(dx) % 3 == 0 ? 'V' : 'v';
-      if (abs(dx) >= 16) return y % 2 ? '#' : ':';
-      if (y == H - 1) return '_';
-      if (abs(dx) <= 3 && y >= 13) return abs(dx) == 3 ? '|' : y == 13 ? '_' : abs(dx) == 1 && y == 16 ? 'o' : ' ';
-      if (abs(abs(dx) - 10) <= 4 && y >= 12 && y <= 16) return y == 12 || y == 16 ? '=' : abs(abs(dx) - 10) == 4 ? '|' : abs(dx) == 10 ? '|' : y == 14 ? '-' : ' ';
-      return ' ';
+      const S = (x, y) => (y >= 4 && y <= 12 && x >= 5 && x <= 16) || hypot((x < 9 ? x - 9 : x > 20 ? x - 20 : 0) / 2, y - 13.5) <= 2.6;
+      if (!S(x, y)) return ' ';
+      const ext = (y, d) => { let e = x; while (S(e + d, y)) e += d; return e; };
+      const r = !S(x + 1, y), l = !S(x - 1, y), b = !S(x, y + 1), t = !S(x, y - 1);
+      if (b) return r ? '/' : l ? '\\' : '_';
+      if (r) { const n = ext(y + 1, 1); return n > x ? '\\' : n < x ? '/' : '|'; }
+      if (l) { const n = ext(y + 1, -1); return n < x ? '/' : n > x ? '\\' : '|'; }
+      if (t && y > 4) return '_';
+      if (x >= 21 || (x <= 8 && y >= 12)) return '#';
+      return y % 3 == 1 ? '=' : (x + y) % 5 == 0 ? '*' : ' ';
     } },
 
-  { n: 17, title: 'Hot Cocoa', icon: 'c[_]', w: 37, h: 19, hint: 'Wavy steam (sin of y), a rim, straight sides, a handle, marshmallows floating on top and a saucer.',
+  { n: 19, title: 'Hot Cocoa', icon: 'c[_]', w: 37, h: 19, hint: 'Wavy steam (sin of y), a rim, straight sides, a handle, marshmallows floating on top and a saucer.',
     draw: (x, y) => {
       const dx = x - 16, ax = abs(dx);
       if (y <= 5) {
@@ -250,7 +292,27 @@ export const ADVENT = [
       return ' ';
     } },
 
-  { n: 18, title: 'Northern Lights', icon: '~|~', w: 57, h: 20, hint: 'Aurora curtains: a wavy band with vertical streaks that fade downwards. Stars above, a pine forest and snow below.',
+  { n: 20, title: 'Gingerbread House', icon: '/#\\', w: 43, h: 20, hint: 'A pitched roof with snow on it, a chimney, scalloped icing, two cross windows, an arched door and candy on the corners.',
+    draw: (x, y, W, H) => {
+      const dx = x - 21, r = 2 * (y - 1);
+      if (x >= 29 && x <= 32 && y >= 1 && y <= 5 && abs(dx) > r) return y == 1 ? '=' : '#';
+      if (y <= 9) {
+        if (abs(dx) > r) return ' ';
+        if (!dx && y < 3) return '^';
+        if (abs(dx) >= r - 1) return dx < 0 ? '/' : '\\';
+        if (abs(dx) >= r - 4) return '~';
+        return y == 9 ? '=' : (x + y * 2) % 6 == 0 ? 'o' : ' ';
+      }
+      if (abs(dx) > 17) return y == H - 1 ? '_' : ' ';
+      if (y == 10) return abs(dx) % 3 == 0 ? 'V' : 'v';
+      if (abs(dx) >= 16) return y % 2 ? '#' : ':';
+      if (y == H - 1) return '_';
+      if (abs(dx) <= 3 && y >= 13) return abs(dx) == 3 ? '|' : y == 13 ? '_' : abs(dx) == 1 && y == 16 ? 'o' : ' ';
+      if (abs(abs(dx) - 10) <= 4 && y >= 12 && y <= 16) return y == 12 || y == 16 ? '=' : abs(abs(dx) - 10) == 4 ? '|' : abs(dx) == 10 ? '|' : y == 14 ? '-' : ' ';
+      return ' ';
+    } },
+
+  { n: 21, title: 'Northern Lights', icon: '~|~', w: 57, h: 20, hint: 'Aurora curtains: a wavy band with vertical streaks that fade downwards. Stars above, a pine forest and snow below.',
     draw: (x, y, W, H) => {
       const ground = H - 3;
       if (y >= ground) return y == ground ? '_' : ' ';
@@ -268,21 +330,31 @@ export const ADVENT = [
       return (x * 13 + y * 31) % 43 == 0 ? '*' : (x * 7 + y * 17) % 61 == 0 ? '.' : ' ';
     } },
 
-  { n: 19, title: 'Holly', icon: '%o%', w: 45, h: 18, hint: 'Two pointed leaves with spiky edges (the width wobbles with sin along the leaf), a vein down each, and three shaded berries.',
-    draw: (x, y) => {
-      for (const [bx, by] of [[22, 5], [19, 7.4], [25, 7.4]]) {
-        const d = hypot((x - bx) / 2, y - by);
-        if (d < 1.7) return d < .8 && x < bx ? '.' : 'O';
+  // last days: whole scenes, everything at once. Door 25 is the calendar itself
+  { n: 22, title: 'Village at Night', icon: '^#^', w: 61, h: 22, hint: 'Houses of different heights from a hash, snowy roofs, a grid of lit windows, smoking chimneys, a church spire, a moon and snowfall.',
+    draw: (x, y, W, H) => {
+      if (y == H - 1) return '_';
+      if (hypot((x - 52) / 2, y - 3.5) <= 2.6) return 'O';
+      const i = floor(x / 10), lx = x % 10, c = i == 2, top = H - 7 - (i * 7 + 3) % 5 - (c ? 2 : 0), k = top - y, rr = abs(lx - 5);
+      if (lx && k <= 0) {
+        if (lx == 1 || lx == 9) return '|';
+        if (k == 0) return '=';
+        if (lx == 5 && y >= H - 3) return '#';
+        if ((lx == 3 || lx == 7) && (y - top) % 3 == 1) return (i * 3 + y) % 4 ? '#' : '.';
+        return ' ';
       }
-      for (const [cx, cy, a] of [[13, 10, -.28], [31, 10, .28]]) {
-        const u = (x - cx) / 2, v = y - cy, p = u * cos(a) + v * sin(a), q = -u * sin(a) + v * cos(a);
-        const hw = 3.1 * sqrt(max(0, 1 - pow(p / 8.5, 2))) - .9 * abs(sin(p * 1.25));
-        if (abs(q) <= hw) return abs(q) < .5 ? '-' : abs(q) > hw - .8 ? '#' : '%';
+      if (lx && k <= 4) {
+        if (rr == 5 - k) return lx < 5 ? '/' : '\\';
+        if (rr < 5 - k) return '~';
       }
-      return ' ';
+      if (c && lx == 5 && k <= 8) return k == 7 ? '+' : '|';
+      if (c && rr == 1 && k == 7) return '-';
+      if (!c && lx == 8 && k <= 4) return k == 4 ? '=' : '#';
+      if (!c && k >= 5 && k <= 8 && lx == 8 + k % 2) return k == 8 ? '.' : 'o';
+      return (x * 7 + y * 13) % 23 == 0 ? '*' : (x * 3 + y * 11) % 29 == 0 ? '.' : ' ';
     } },
 
-  { n: 20, title: 'Snow Globe', icon: '(*)', w: 45, h: 22, hint: 'A circle for the glass, a tiny tree and house inside, snow only inside the glass, and a wooden base with a label.',
+  { n: 23, title: 'Snow Globe', icon: '(*)', w: 45, h: 22, hint: 'A circle for the glass, a tiny tree and house inside, snow only inside the glass, and a wooden base with a label.',
     draw: (x, y) => {
       const dx = x - 22, d = hypot(dx / 2, y - 9);
       if (y >= 17) {
@@ -304,60 +376,6 @@ export const ADVENT = [
         if (r <= 5) return r == 5 ? '|' : y == 15 ? '_' : r <= 1 && y >= 14 ? '#' : r == 3 && y == 13 ? '+' : ' ';
       }
       return (x * 5 + y * 11) % 13 == 0 ? '*' : (x * 3 + y * 7) % 17 == 0 ? '.' : ' ';
-    } },
-
-  { n: 21, title: 'Star of Wonder', icon: '-*-', w: 47, h: 21, hint: 'A five-pointed star: 10 corners alternating far and near. Test which side of its edge a cell is on, shade by distance from the centre, add rays.',
-    draw: (x, y) => {
-      const u = (x - 23) / 2, v = y - 11, d = hypot(u, v), a = (atan2(u, -v) + 2 * PI) % (2 * PI), j = floor(a / (PI / 5));
-      const C = (k) => { const r = k % 2 ? 3.8 : 10, t = k * PI / 5; return [r * sin(t), -r * cos(t)]; };
-      const [ax, ay] = C(j), [bx, by] = C(j + 1);
-      const side = (bx - ax) * (v - ay) - (by - ay) * (u - ax);
-      if (side * ((bx - ax) * (0 - ay) - (by - ay) * (0 - ax)) >= 0) return '@#*+:'[min(4, floor(d / 2.1))];
-      const k = abs(((a / (PI / 5)) % 1) - .5);
-      if (j % 2 == 0 && k > .5 - .02 - .4 / d && d < 14) return '.';
-      return (x * 11 + y * 19) % 53 == 0 ? '+' : ' ';
-    } },
-
-  { n: 22, title: 'Christmas Pudding', icon: '~@~', w: 49, h: 22, hint: 'A sphere shaded by the angle to a light (the dot product of its normal), white icing that drips on a sine, holly on top, a plate.',
-    draw: (x, y) => {
-      const dx = x - 24, u = dx / 2 / 8.6, v = (y - 11) / 8.6, r = u * u + v * v;
-      if (y <= 2) {
-        if (abs(dx) <= 1 && y == 2) return 'o';
-        if (y >= 1 && abs(abs(dx) - 5) <= 3 - abs(y - 1.5) * 2) return '%';
-        return ' ';
-      }
-      if (r <= 1) {
-        const z = sqrt(1 - r), l = max(0, -u * .5 - v * .6 + z * .62), drip = -.25 + .2 * sin(x * .75);
-        if (v < drip) return v > drip - .1 ? '~' : l > .6 ? '.' : ':';
-        return '+=*#%@'[5 - min(5, floor(l * 6))];
-      }
-      if (y == 20) return abs(dx) <= 22 ? '=' : ' ';
-      if (y == 21) return abs(dx) <= 19 ? '"' : ' ';
-      return ' ';
-    } },
-
-  // last days: whole scenes, everything at once
-  { n: 23, title: 'Village at Night', icon: '^#^', w: 61, h: 22, hint: 'Houses of different heights from a hash, snowy roofs, a grid of lit windows, smoking chimneys, a church spire, a moon and snowfall.',
-    draw: (x, y, W, H) => {
-      if (y == H - 1) return '_';
-      if (hypot((x - 52) / 2, y - 3.5) <= 2.6) return 'O';
-      const i = floor(x / 10), lx = x % 10, c = i == 2, top = H - 7 - (i * 7 + 3) % 5 - (c ? 2 : 0), k = top - y, rr = abs(lx - 5);
-      if (lx && k <= 0) {
-        if (lx == 1 || lx == 9) return '|';
-        if (k == 0) return '=';
-        if (lx == 5 && y >= H - 3) return '#';
-        if ((lx == 3 || lx == 7) && (y - top) % 3 == 1) return (i * 3 + y) % 4 ? '#' : '.';
-        return ' ';
-      }
-      if (lx && k <= 4) {
-        if (rr == 5 - k) return lx < 5 ? '/' : '\\';
-        if (rr < 5 - k) return '~';
-      }
-      if (c && lx == 5 && k <= 8) return k == 7 ? '+' : '|';
-      if (c && rr == 1 && k == 7) return '-';
-      if (!c && lx == 8 && k <= 4) return k == 4 ? '=' : '#';
-      if (!c && k >= 5 && k <= 8 && lx == 8 + k % 2) return k == 8 ? '.' : 'o';
-      return (x * 7 + y * 13) % 23 == 0 ? '*' : (x * 3 + y * 11) % 29 == 0 ? '.' : ' ';
     } },
 
   { n: 24, title: 'Fireplace', icon: '#^#', w: 59, h: 24, hint: 'Offset bricks round an arched opening, a mantel with three stockings, flames from layered sine waves, logs and a hearth.',
@@ -383,42 +401,31 @@ export const ADVENT = [
       return (x + (y % 2 ? 0 : 3)) % 6 == 0 ? '|' : y % 2 ? '_' : '_';
     } },
 
-  { n: 25, title: 'The Grand Tree', icon: '*^*', w: 65, h: 28, hint: 'Everything: a star with rays, tiered branches with scalloped edges, a garland wave, baubles, a trunk, presents and snow.',
+  { n: 25, title: 'The Advent Calendar', icon: '[*]', w: 57, h: 27, hint: 'The calendar itself: a star, rows of 1 to 6 numbered doors (25 on top), the tree sides, a trunk. Keep the rows in a list and find which door a cell is in.',
     draw: (x, y, W, H) => {
-      const dx = x - 32;
-      if (y <= 3) {
-        if (y == 2 && dx == 0) return '*';
-        if (y == 2 && abs(dx) <= 4) return '-';
-        if (abs(dx) == 2 * abs(y - 2) && abs(dx) <= 4) return (dx < 0) == (y < 2) ? '\\' : '/';
-        if (dx == 0 && y != 2) return '|';
-        return ' ';
+      const cx = 28, rows = [[25], [1, 2], [3, 4, 5], [6, 7, 8, 9], [10, 11, 12, 13, 14], [15, 16, 17, 18, 19, 20], [21, 22, 23, 24]];
+      if (y < 3) { // the star: \ | /, - * -, / | \
+        const dx = x - cx;
+        if (abs(dx) == 2) return y == 1 ? '-' : (dx < 0) == (y == 0) ? '\\' : '/';
+        if (dx == 0) return y == 1 ? '*' : '|';
+        return (x * 7 + y * 11) % 19 == 0 ? '.' : ' ';
       }
-      const tiers = [[4, 9, 3, 13], [8, 15, 6, 20], [13, 21, 9, 27]];
-      for (const [t0, t1, w0, w1] of tiers) if (y >= t0 && y <= t1) {
-        const hw = w0 + (w1 - w0) * (y - t0) / (t1 - t0), ax = abs(dx);
-        if (y == t1 && ax <= hw) return (ax % 4 < 2) ? '~' : '^';
-        if (ax <= hw) {
-          if (ax >= hw - 1) return dx < 0 ? '/' : '\\';
-          if (abs(y - (t0 + (t1 - t0) * .55 + dx * .18)) < .5) return '~';
-          const k = (x * 7 + y * 3) % 23;
-          if (k == 0) return 'o';
-          if (k == 5) return '@';
-          if (k == 11) return 'O';
-          return (x + y) % 2 ? '^' : ' ';
+      const r = floor((y - 3) / 3), ly = (y - 3) % 3, row = rows[r];
+      if (row) {
+        const k = row.length, x0 = cx - 4 * k + 1, j = floor((x - x0) / 8), lx = x - x0 - 8 * j;
+        if (x >= x0 && j < k && lx < 6) { // a door: +----+, | 07 |, +----+
+          if (ly != 1) return lx == 0 || lx == 5 ? '+' : '-';
+          if (lx == 0 || lx == 5) return '|';
+          const n = row[j];
+          return lx == 1 || lx == 4 ? (n == 25 ? '*' : ' ') : String(n).padStart(2, '0')[lx - 2];
         }
+        if (r > 0 && x == x0 - 2) return '/'; // the sides of the tree
+        if (r > 0 && x == x0 + 8 * k - 1) return '\\';
+        if (r > 0 && x > x0 - 2 && x < x0 + 8 * k - 1) return ly == 1 ? '^' : ' ';
       }
-      if (y >= 22 && y <= 24 && abs(dx) <= 2) return '#';
-      for (const [bx, bw, bh] of [[16, 9, 4], [42, 11, 5], [24, 5, 2]]) {
-        const lx = x - bx, ly = y - (H - 2 - bh);
-        if (lx >= 0 && lx < bw && ly >= 0 && ly < bh) {
-          if (lx == 0 || lx == bw - 1) return '|';
-          if (ly == 0) return lx == floor(bw / 2) ? 'X' : '=';
-          if (lx == floor(bw / 2)) return '|';
-          return ly == bh - 1 ? '_' : ly == floor(bh / 2) ? '-' : ' ';
-        }
-      }
-      if (y >= H - 2) return y == H - 2 ? '_' : '~';
-      return (x * 11 + y * 7) % 31 == 0 ? '*' : (x * 5 + y * 13) % 37 == 0 ? '.' : ' ';
+      if (y >= 24 && y <= 25 && abs(x - cx) <= 3) return abs(x - cx) == 3 ? '|' : '#'; // trunk
+      if (y == H - 1) return x % 7 == 3 ? '^' : '~'; // ground
+      return (x * 7 + y * 11) % 19 == 0 ? '.' : ' '; // snow
     } },
 ];
 
