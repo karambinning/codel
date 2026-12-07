@@ -10,6 +10,7 @@ import { music } from './music.js?v=20261207zc';
 import { weekKey, themeFor } from './weekly.js?v=20261207zc';
 import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zc';
 import { ERAS, HITS } from './history.js?v=20261207zc';
+import { TRY } from './tryit.js?v=20261207zc';
 import { encodeWall, decodeWall } from './wall.js?v=20261207zc';
 import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zc';
 
@@ -2218,7 +2219,6 @@ function pageHead(word, tagline, extra) {
 }
 
 /* ---------- history: the story of coding, then the hits you can open in the studio ---------- */
-const ERA_HIT = { 1970: 'life', 1972: 'pong', 1982: 'maze', 1985: 'plasma', '1980s': 'scroller' };
 /** Load a program into the studio. Whatever was there is kept first (code book > my code). */
 function openInStudio(code, w, hh, what) {
   const st = store.studio;
@@ -2230,7 +2230,7 @@ function openInStudio(code, w, hh, what) {
 }
 /** Every era and every hit on one line, oldest first. */
 const yearNum = (y) => (y === 'today' ? 2026 : parseInt(y, 10) + (/s$/.test(y) ? 0.5 : 0));
-const TIMELINE = [...ERAS.map((e, i) => ({ ...e, kind: 'era', id: `era-${i}` })), ...HITS.map((x) => ({ ...x, kind: 'hit', title: x.name, why: x.blurb }))]
+const TIMELINE = [...ERAS.map((e) => ({ ...e, kind: 'era', key: e.id, id: `e-${e.id}` })), ...HITS.map((x) => ({ ...x, kind: 'hit', title: x.name, why: x.blurb }))]
   .map((x, i) => ({ ...x, n: yearNum(x.year), o: i }))
   .sort((a, b) => a.n - b.n || (a.kind === b.kind ? a.o - b.o : a.kind === 'era' ? -1 : 1));
 const HUES = ['#00d4ff', '#ff4a5a', '#ffb000', '#39ff6a', '#a98bff', '#ff4fd8'];
@@ -2261,85 +2261,121 @@ function playHit(hit) {
   live.run(hit.code, hit.w, hit.h);
 }
 /**
- * HISTORY: a horizontal timeline. Every era and classic program is a card on one line;
- * pick one (click, ← →, scroll or swipe) and its story opens underneath, with play / build / studio where it can run.
+ * HISTORY, after the portfolio's channel pages: one stop fills the screen at a time. The whole timeline stays
+ * on a rail at the top (click any node); ← → / swipe / wheel / the buttons move block by block.
+ * "more info" opens the deeper layer (people, what changed, the longer story); "try it" swaps the picture
+ * for a hands-on toy; classic programs can be played, built step by step, or opened in the studio.
  */
 function historyView(sub, id) {
   setTheme(false, true); setNav('history', 'history');
-  const want = sub === 'hits' ? id : sub; // old #/history/hits/<id> links still land on the right card
-  let at = Math.max(0, TIMELINE.findIndex((x) => x.id === want));
-  const fill = h('div', { class: 'hfill' });
-  const cards = TIMELINE.map((x, i) => {
-    const c = h('button', { type: 'button', class: `hcard ${x.kind}`, 'aria-label': `${x.year}: ${x.title}${x.kind === 'hit' ? ' (you can run this one)' : ''}`, 'data-i': i },
-      h('span', { class: 'hnode', 'aria-hidden': 'true' }),
-      h('span', { class: 'hyear', text: x.year }),
-      h('pre', { class: 'hart', 'aria-hidden': 'true', text: x.kind === 'era' ? x.art : '▶ run\n{ code }' }),
-      h('span', { class: 'htitle', text: x.title }),
-      x.kind === 'hit' ? h('span', { class: 'htag', text: 'play · build' }) : '');
-    c.style.setProperty('--hue', hueOf(x));
-    c.addEventListener('click', () => select(i, true));
-    return c;
+  const want = sub === 'hits' ? id : sub; // old #/history/hits/<id> links still land on the right stop
+  let at = Math.max(0, TIMELINE.findIndex((x) => x.id === want)), stopToy = () => {}, moreOpen = false;
+  const N = TIMELINE.length, interactive = TIMELINE.filter((x) => x.kind === 'hit' || x.try).length;
+  // top bar: mark, channel + title, timecode
+  const ch = h('span', { class: 'hvch' }), tc = h('span', { class: 'hvtc', 'aria-hidden': 'true' });
+  const top = h('div', { class: 'hvtop' }, h('span', { class: 'hvmark', text: '~/history' }), h('span', { class: 'hvrec', 'aria-hidden': 'true' }), ch, tc);
+  // rail: every stop as a square node on one line, the fill runs up to the current one
+  const fill = h('div', { class: 'hvfill' });
+  const nodes = TIMELINE.map((x, i) => {
+    const n = h('button', { type: 'button', class: `hvnode ${x.kind}`, 'aria-label': `${x.year}: ${x.title}`, title: `${x.year} · ${x.title}` }, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'hvlab', text: x.year }));
+    n.style.setProperty('--hue', hueOf(x));
+    n.addEventListener('click', () => go(i));
+    return n;
   });
-  const line = h('div', { class: 'hline', 'aria-hidden': 'true' }, fill);
-  const track = h('div', { class: 'htrack', role: 'group', 'aria-label': 'Timeline: use the left and right arrow keys to move along', tabindex: '0' }, line, ...cards);
-  const bigYear = h('div', { class: 'hbig', 'aria-hidden': 'true' }), title = h('h2', { class: 'hdtitle' }), story = h('p', { class: 'hstory' });
-  const count = h('div', { class: 'muted small hcount' }), art = h('div', { class: 'hdart' }), acts = h('div', { class: 'row hacts' }), learn = h('div', { class: 'hlearn' });
+  const rail = h('nav', { class: 'hvrail', 'aria-label': 'Timeline: every stop' }, h('div', { class: 'hvline', 'aria-hidden': 'true' }, fill), h('div', { class: 'hvnodes' }, ...nodes));
+  // the stage: one big card
+  const date = h('div', { class: 'hvdate', 'aria-hidden': 'true' }), title = h('h2', { class: 'hvtitle' }), copy = h('p', { class: 'hvcopy' });
+  const list = h('ul', { class: 'hvlist' }), more = h('div', { class: 'hvmore', hidden: true }), acts = h('div', { class: 'hvacts' });
+  const right = h('div', { class: 'hvright' });
+  const left = h('div', { class: 'hvleft' }, date, title, copy, list, more, acts);
+  const card = h('article', { class: 'hvcard', 'aria-live': 'polite' }, left, right);
+  const stage = h('section', { class: 'hvstage' }, card);
+  // footer: prev / count / next, and a typed status line
+  const count = h('span', { class: 'hvcount' });
+  const prevB = btn('◀ prev', () => go(at - 1), { title: 'Previous stop (←)' }), nextB = btn('next ▶', () => go(at + 1), { primary: true, title: 'Next stop (→)' });
   const status = h('div', { class: 'hstatus' }, h('span', { class: 'tprompt', text: '> ' }), h('span', { class: 'hstxt' }), h('span', { class: 'tcur', 'aria-hidden': 'true', text: '▌' }));
-  const detail = h('section', { class: 'hdetail', 'aria-live': 'polite' }, h('div', {}, bigYear, title, story, acts, count), h('div', {}, art, learn));
-  function select(i, fromClick) {
-    at = Math.max(0, Math.min(TIMELINE.length - 1, i));
+  const foot = h('div', { class: 'hvfoot' }, status, h('div', { class: 'hvnav' }, prevB, count, nextB));
+
+  const showArt = (x) => {
+    stopToy(); stopToy = () => {};
+    if (x.kind === 'era') { right.replaceChildren(h('pre', { class: 'hvart', 'aria-hidden': 'true', text: x.art })); return; }
+    const pic = h('div', { class: 'hitpic' });
+    right.replaceChildren(pic);
+    runCode(x.code, x.w, x.h).then((res) => { if (TIMELINE[at] === x && res.rows && res.rows.length) fitInto(pic, gridEl(res.rows, { tint: true }), x.w, x.h, { max: 14 }); });
+  };
+  const showToy = (x) => {
+    stopToy();
+    const box = h('div', { class: 'hvtry', role: 'region', 'aria-label': `try it: ${x.title}` });
+    right.replaceChildren(box);
+    try { stopToy = TRY[x.try](box, { reduce: reduceMo(), runCode }) || (() => {}); } catch (e) { box.textContent = 'this one could not start here.'; stopToy = () => {}; }
+  };
+  const setMore = (open) => { moreOpen = open; more.hidden = !open; left.classList.toggle('deep', open); };
+
+  function go(i, first) {
+    const was = at;
+    at = Math.max(0, Math.min(N - 1, i));
+    if (at === was && !first) return;
     const x = TIMELINE[at], hue = hueOf(x);
-    detail.style.setProperty('--hue', hue); fill.style.setProperty('--hue', hue);
-    cards.forEach((c, k) => { c.classList.toggle('on', k === at); c.classList.toggle('past', k < at); if (k === at) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current'); });
-    line.style.width = `${track.scrollWidth}px`;
-    const r = cards[at].offsetLeft + cards[at].offsetWidth / 2;
-    fill.style.width = `${Math.max(0, r)}px`;
-    track.scrollTo({ left: cards[at].offsetLeft - track.clientWidth / 2 + cards[at].offsetWidth / 2, behavior: reduceMo() ? 'auto' : 'smooth' });
-    scrambleTo(bigYear, x.year === 'today' ? 'TODAY' : x.year.toUpperCase());
-    title.textContent = x.title; story.textContent = x.why;
-    count.textContent = `${at + 1} / ${TIMELINE.length} · ← → or scroll to move along`;
-    learn.replaceChildren(); acts.replaceChildren();
+    for (const el of [card, fill, top]) el.style.setProperty('--hue', hue);
+    nodes.forEach((n, k) => { n.classList.toggle('on', k === at); n.classList.toggle('past', k < at); if (k === at) n.setAttribute('aria-current', 'step'); else n.removeAttribute('aria-current'); });
+    fill.style.width = `${N > 1 ? (at / (N - 1)) * 100 : 0}%`;
+    ch.textContent = `CH ${String(at + 1).padStart(2, '0')} · ${x.year} · ${x.title.toUpperCase()}`;
+    scrambleTo(date, x.year === 'today' ? 'TODAY' : x.year.toUpperCase());
+    title.textContent = x.title; copy.textContent = x.why;
+    list.replaceChildren(...(x.kind === 'era' ? x.changed || [] : x.steps.slice(0, 3)).map((t) => h('li', { text: t })));
+    more.replaceChildren(...(x.kind === 'era'
+      ? [h('div', { class: 'hvpeople' }, h('b', { text: 'who · ' }), x.people || ''), h('p', { text: x.more || '' })]
+      : [h('ol', { class: 'small' }, ...x.steps.map((t) => h('li', { text: t }))), h('pre', { class: 'hitcode', text: x.code })]));
+    setMore(false);
+    const moreB = btn('more info', () => { setMore(!moreOpen); moreB.querySelector('.bl').textContent = moreOpen ? 'less' : 'more info'; }, { title: x.kind === 'era' ? 'Who, what changed and the longer story' : 'Step by step, with the code' });
+    acts.replaceChildren(moreB);
     if (x.kind === 'era') {
-      art.replaceChildren(h('pre', { class: 'hbigart', text: x.art }));
-      const hit = HITS.find((y) => y.id === ERA_HIT[x.year]);
-      if (hit) acts.append(btn(`try it: ${hit.name} ▶`, () => select(TIMELINE.findIndex((y) => y.id === hit.id), true), { primary: true }));
+      if (x.try) acts.append(btn('try it ▶', () => showToy(x), { primary: true, title: 'A hands-on toy for this stop' }));
+      const hit = x.hit && TIMELINE.findIndex((y) => y.kind === 'hit' && y.id === x.hit);
+      if (hit >= 0 && hit !== false) acts.append(btn(`the code: ${TIMELINE[hit].title}`, () => go(hit)));
     } else {
-      const pic = h('div', { class: 'hitpic' });
-      art.replaceChildren(pic);
-      runCode(x.code, x.w, x.h).then((res) => { if (TIMELINE[at] === x && res.rows && res.rows.length) fitInto(pic, gridEl(res.rows, { tint: true }), x.w, x.h, { max: 10 }); });
-      const steps = h('div', { class: 'hitlearn hidden' }, h('ol', { class: 'small' }, ...x.steps.map((s2) => h('li', { text: s2 }))), h('pre', { class: 'hitcode', text: x.code }));
-      learn.append(steps);
-      const buildB = btn('build it', () => { steps.classList.toggle('hidden'); buildB.querySelector('.bl').textContent = steps.classList.contains('hidden') ? 'build it' : 'hide'; }, { title: 'Step by step: how it works, with the code' });
-      acts.append(btn('play ▶', () => playHit(x), { primary: true, title: 'Run it live, in the locked sandbox' }), buildB, btn('open in studio', () => openInStudio(x.code, x.w, x.h, x.name)),
+      acts.append(btn('play ▶', () => playHit(x), { primary: true, title: 'Run it live, in the locked sandbox' }),
+        btn('build it', () => { setMore(true); moreB.querySelector('.bl').textContent = 'less'; }, { title: 'Step by step: how it works, with the code' }),
+        btn('open in studio', () => openInStudio(x.code, x.w, x.h, x.title)),
         btn('copy', async () => { try { await navigator.clipboard.writeText(x.code); toast('code copied'); } catch (e) { toast('copy failed'); } }));
     }
-    typeInto(status.querySelector('.hstxt'), `${x.year} · ${x.title.toLowerCase()}${x.kind === 'hit' ? ' · runnable' : ''}`, { cps: 90 });
-    setStatus(`history · ${x.year} · ${x.title}`);
+    showArt(x);
+    count.textContent = `${at + 1} / ${N}`;
+    prevB.disabled = at === 0; nextB.disabled = at === N - 1;
+    if (!reduceMo() && !first) { card.classList.remove('in-l', 'in-r'); void card.offsetWidth; card.classList.add(at > was ? 'in-r' : 'in-l'); }
+    typeInto(status.querySelector('.hstxt'), `${x.year} · ${x.title.toLowerCase()}${x.kind === 'hit' ? ' · runnable' : x.try ? ' · try it' : ''}`, { cps: 90 });
+    setStatus(`history · ${at + 1}/${N} · ${x.year} · ${x.title}`);
     history.replaceState(null, '', `#/history/${x.id}`);
-    if (fromClick && matchMedia('(max-width: 760px)').matches) detail.scrollIntoView({ block: 'nearest', behavior: reduceMo() ? 'auto' : 'smooth' });
   }
-  // move along: keys, the wheel (one card per notch, like sliding along), and drag on desktop
+  // move block by block: keys, the wheel (one stop per notch), swipes
+  const inToy = (t) => t.closest?.('.hvtry, input, textarea, select, .hitcode');
   const keys = (e) => {
-    if (e.target.closest?.('input, textarea, select') || $('dialog[open]')) return;
-    if (e.key === 'ArrowRight') { select(at + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { select(at - 1); e.preventDefault(); }
-    else if (e.key === 'Home') { select(0); e.preventDefault(); } else if (e.key === 'End') { select(TIMELINE.length - 1); e.preventDefault(); }
+    if (inToy(e.target) || $('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight') { go(at + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { go(at - 1); e.preventDefault(); }
+    else if (e.key === 'Home') { go(0); e.preventDefault(); } else if (e.key === 'End') { go(N - 1); e.preventDefault(); }
   };
   addEventListener('keydown', keys); onCleanup(() => removeEventListener('keydown', keys));
   let wheelT = 0;
-  track.addEventListener('wheel', (e) => {
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // trackpads scroll sideways on their own
+  const wrap = h('div', { class: 'page history hv' }, top, rail, stage, foot);
+  wrap.addEventListener('wheel', (e) => {
+    if (inToy(e.target) || (e.target.closest?.('.hvleft.deep') && left.scrollHeight > left.clientHeight)) return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(d) < 4) return;
     e.preventDefault();
-    const now = performance.now(); if (now - wheelT < 180) return; wheelT = now;
-    select(at + Math.sign(e.deltaY));
+    const now = performance.now(); if (now - wheelT < 420) return; wheelT = now;
+    go(at + Math.sign(d));
   }, { passive: false });
-  let drag = null;
-  track.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') drag = { x: e.clientX, left: track.scrollLeft, moved: false }; });
-  addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; track.scrollLeft = drag.left - dx; });
-  const endDrag = () => { if (drag && drag.moved) { const mid = track.scrollLeft + track.clientWidth / 2; let best = 0, bd = 1e9; cards.forEach((c, k) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = k; } }); select(best); track.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true }); } drag = null; };
-  addEventListener('pointerup', endDrag); onCleanup(() => removeEventListener('pointerup', endDrag));
-  main.replaceChildren(h('div', { class: 'page history' }, pageHead('HISTORY', `> from punched cards to you · ${TIMELINE.length} stops`),
-    win('TIMELINE', [track, detail, status], { cls: 'solid htl', right: '1804 → today' })));
-  requestAnimationFrame(() => select(at));
+  let sw = null;
+  stage.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !inToy(e.target)) sw = { x: e.clientX, y: e.clientY }; });
+  stage.addEventListener('pointerup', (e) => { if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(at + (dx < 0 ? 1 : -1)); });
+  stage.addEventListener('pointercancel', () => { sw = null; });
+  // the timecode ticks like the portfolio's
+  const t0 = performance.now();
+  const tcTick = setInterval(() => { const s2 = Math.floor((performance.now() - t0) / 1000), ff = Math.floor(((performance.now() - t0) % 1000) / 40); tc.textContent = [Math.floor(s2 / 3600), Math.floor(s2 / 60) % 60, s2 % 60, ff].map((v) => String(v).padStart(2, '0')).join(':'); }, 120);
+  onCleanup(() => { clearInterval(tcTick); stopToy(); });
+  rail.title = `${N} stops · ${interactive} you can try`;
+  main.replaceChildren(wrap);
+  go(at, true);
 }
 
 /* ---------- profile: who you are, what you have earned ---------- */
