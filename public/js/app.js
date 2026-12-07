@@ -1,19 +1,19 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zj';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zj';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zj';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zj';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zj';
-import { NEWS } from './news.js?v=20261207zj';
-import { FEATURED, featuredById } from './featured.js?v=20261207zj';
-import { music } from './music.js?v=20261207zj';
-import { weekKey, themeFor } from './weekly.js?v=20261207zj';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zj';
-import { ERAS, HITS } from './history.js?v=20261207zj';
-import { DEEP } from './history-deep.js?v=20261207zj';
-import { TRY } from './tryit.js?v=20261207zj';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zj';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zj';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zk';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zk';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zk';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zk';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zk';
+import { NEWS } from './news.js?v=20261207zk';
+import { FEATURED, featuredById } from './featured.js?v=20261207zk';
+import { music } from './music.js?v=20261207zk';
+import { weekKey, themeFor } from './weekly.js?v=20261207zk';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zk';
+import { ERAS, HITS } from './history.js?v=20261207zk';
+import { DEEP } from './history-deep.js?v=20261207zk';
+import { TRY } from './tryit.js?v=20261207zk';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zk';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zk';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -960,7 +960,7 @@ const reduceMo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function lamp(label, size = '') {
   const lights = h('span', { class: 'tlights', 'aria-hidden': 'true' }, ...['r', 'a', 'g'].map((k) => h('span', { class: `tl tl${k}`, text: '●' })));
   const num = h('b', { class: 'tlnum' }), meter = h('span', { class: 'tlmeter', 'aria-hidden': 'true' }), word = h('span', { class: 'tlword' });
-  const el = h('div', { class: `lamp ${size}`, role: 'img' }, h('div', { class: 'tlhead' }, h('span', { text: label }), lights), h('div', { class: 'tlrow' }, num, meter, word));
+  const el = h('div', { class: `lamp ${size}`, role: 'img' }, h('div', { class: 'tlhead' }, lights, h('span', { text: label })), h('div', { class: 'tlrow' }, num, meter, word));
   const set = (v) => {
     const c = tlOf(v), n = v == null ? 0 : Math.max(0, Math.min(10, Math.round(v / 10)));
     el.className = `lamp ${size} tl-${c}`;
@@ -1659,7 +1659,7 @@ function statsView() {
     return h('div', { class: open && pr?.runs?.length ? `tlt-${tlOf(pr.best || 0)}` : '', text: `${pad2(d.n)} ${d.title.padEnd(18).slice(0, 18)} ${open ? `${bar(pr?.best || 0, 12)} ${String(pr?.best || 0).padStart(3)}%${pr?.done ? '' : pr?.runs?.length ? ' ..' : ''}` : '░ locked'}` });
   }));
   const hist = Object.entries(store.progress).filter(([id, p]) => id.startsWith('daily') && p.runs.length).sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); const c = p.done ? codePct(q, p) : null; return h('div', {}, `${q.date} ${(q.tierName || q.tier).padEnd(6)} ${p.runs.map((v) => tile(v, false)).join('')} `, h('span', { class: `tlt-${tlOf(p.best)}`, text: `v ${String(p.best).padStart(3)}%` }), ' · ', h('span', { class: c == null ? 'muted' : `tlt-${tlOf(c)}`, text: `c ${String(c ?? '--').padStart(3)}%` })); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
+  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); const c = p.done ? codePct(q, p) : null; return h('div', {}, `${q.date} ${(q.tierName || q.tier).padEnd(6)} `, ...p.runs.map((v) => h('span', { class: `tlt-${tlOf(v)}`, text: '■' })), ' ', h('span', { class: `tlt-${tlOf(p.best)}`, text: `v ${String(p.best).padStart(3)}%` }), ' · ', h('span', { class: c == null ? 'muted' : `tlt-${tlOf(c)}`, text: `c ${String(c ?? '--').padStart(3)}%` })); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
   const nickIn = h('input', { maxlength: 16, value: store.nick || '', placeholder: 'leaderboard name', 'aria-label': 'Leaderboard name' });
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
