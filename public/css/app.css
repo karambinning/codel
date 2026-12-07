@@ -38,7 +38,8 @@ body.xmas {
 /* the app shell is sized from JS (app.js sizeShell: the real visible area, incl. Safari's toolbars and zoom);
    --vh/--vw are 1% of that shell, used instead of dvh/vw so every layout measures the same box */
 html { margin: 0; height: 100%; overflow: hidden; --vh: 1dvh; --vw: 1vw; }
-html, body { margin: 0; }
+html, body { margin: 0; overscroll-behavior: none; }
+body:not(.doc-page) { position: fixed; top: 0; left: 0; } /* nothing can scroll the page, even in Safari full screen */
 body {
   background: var(--bg); color: var(--text);
   font: 14px/1.3 var(--mono);

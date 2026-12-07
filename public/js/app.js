@@ -1,19 +1,19 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zh';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zh';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zh';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zh';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zh';
-import { NEWS } from './news.js?v=20261207zh';
-import { FEATURED, featuredById } from './featured.js?v=20261207zh';
-import { music } from './music.js?v=20261207zh';
-import { weekKey, themeFor } from './weekly.js?v=20261207zh';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zh';
-import { ERAS, HITS } from './history.js?v=20261207zh';
-import { DEEP } from './history-deep.js?v=20261207zh';
-import { TRY } from './tryit.js?v=20261207zh';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zh';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zh';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zi';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zi';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zi';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zi';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zi';
+import { NEWS } from './news.js?v=20261207zi';
+import { FEATURED, featuredById } from './featured.js?v=20261207zi';
+import { music } from './music.js?v=20261207zi';
+import { weekKey, themeFor } from './weekly.js?v=20261207zi';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zi';
+import { ERAS, HITS } from './history.js?v=20261207zi';
+import { DEEP } from './history-deep.js?v=20261207zi';
+import { TRY } from './tryit.js?v=20261207zi';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zi';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zi';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -3200,6 +3200,7 @@ function showFitDbg() {
 {
   const onSize = () => { if (sizeShell()) fitGuardSoon(); else if (fitDbg) showFitDbg(); };
   addEventListener('resize', onSize); addEventListener('orientationchange', onSize);
+  addEventListener('scroll', () => { if (!document.body.classList.contains('doc-page') && (scrollX || scrollY)) scrollTo(0, 0); }, { passive: true });
   document.addEventListener('fullscreenchange', onSize); document.addEventListener('webkitfullscreenchange', onSize);
   if (window.visualViewport) { visualViewport.addEventListener('resize', onSize); visualViewport.addEventListener('scroll', onSize); }
   sizeShell();
