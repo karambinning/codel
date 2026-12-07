@@ -16,17 +16,19 @@ self.onmessage = (e) => {
   const { code, W, H } = e.data, frames = Math.max(1, Math.min(16, Math.floor(e.data.frames) || 1));
   const grid = Array.from({ length: H }, () => Array(W).fill(' '));
   const logs = [];
-  let cursor = 0;
+  let cursor = 0, badC = null, warned = false;
+  const warn = (x, y) => { if (badC != null && !warned) { warned = true; logs.unshift(`warning: '${badC}' at x=${x}, y=${y} is not a keyboard (ASCII) character, so it shows as '?'. use characters from your keyboard.`); } badC = null; };
   const ch = (c) => {
     if (c === null || c === undefined || c === false) return ' ';
     c = String(c);
     if (!c.length) return ' ';
     const n = c.charCodeAt(0);
-    return n >= 32 && n <= 126 ? c[0] : '?';
+    if (n >= 32 && n <= 126) return c[0];
+    badC = String.fromCodePoint(c.codePointAt(0)); return '?';
   };
   const api = {
     W, H,
-    put: (x, y, c = '#') => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < W && y < H) grid[y][x] = ch(c); },
+    put: (x, y, c = '#') => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < W && y < H) { grid[y][x] = ch(c); warn(x, y); } },
     get: (x, y) => (grid[Math.floor(y)] || [])[Math.floor(x)] || ' ',
     text: (x, y, s) => { s = String(s); for (let i = 0; i < s.length; i++) api.put(x + i, y, s[i]); },
     fill: (c = '#') => { for (const r of grid) r.fill(ch(c)); },
@@ -45,7 +47,7 @@ self.onmessage = (e) => {
       if (f) base.forEach((r, y) => { grid[y] = r.slice(); });
       if (draw) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const v = draw(x, y, t);
-        if (v !== undefined) grid[y][x] = ch(v);
+        if (v !== undefined) { grid[y][x] = ch(v); if (badC != null) warn(x, y); }
       }
       out.push(grid.map((r) => r.join('')));
     }

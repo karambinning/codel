@@ -179,7 +179,8 @@ async function route(req, env, url) {
     if (!(runs >= 1 && runs <= MAX_RUNS)) return bad('bad runs');
     const code = String(b.code || '').slice(0, MAX_CODE);
     const chars = countChars(code);
-    if (p.budget && chars > p.budget) return bad('over the code budget');
+    // over the budget still counts for the picture; it just can't rank on the short-code board
+    const inBudget = !p.budget || chars <= p.budget;
     let nick = String(b.nick || '');
     if (nick && (!NICK_RE.test(nick) || !isClean(nick))) nick = '';
     const ipk = await hashIp(req, env);
@@ -188,7 +189,7 @@ async function route(req, env, url) {
     const pct = frames > 1 ? scoreFrames(targetFrames(p), b.output) : score(target(p), b.output); // server-side truth
     const ins = await db.prepare(
       'INSERT OR IGNORE INTO results (puzzle, player, pct, runs, chars, nick, created) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(p.id, b.player, pct, runs, pct === 100 ? chars : 0, nick, Date.now()).run();
+    ).bind(p.id, b.player, pct, runs, pct === 100 && inBudget ? chars : 0, nick, Date.now()).run();
     let streak = null;
     if (ins.meta && ins.meta.changes) {
       memo.delete(`ps:${p.id}`); // the player should see themselves counted straight away

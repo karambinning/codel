@@ -877,7 +877,7 @@ const HARD = [
 ];
 
 /* ------------------------------------------------------------------ */
-/*  MEGA: the boss of the day. 80 x 32 renders: ray marching, soft     */
+/*  MEGA: the boss of the day. 100 x 40, 12-frame renders: ray marching, soft     */
 /*  shadows, reflections and fractals. No budget beyond the global     */
 /*  code limit; getting close is the game.                             */
 /* ------------------------------------------------------------------ */
@@ -1172,8 +1172,8 @@ export const LESSONS = [
     hint: "Change the ' ' to '#' and press RUN.",
     draw: () => '#' },
   { n: 2, title: 'One Line', w: 16, h: 5,
-    lesson: 'y is the row, counting from 0 at the top. Ink only row 2. "if (y == 2) return \'-\'" then return \' \' for the rest.',
-    hint: "if (y == 2) return '-'\nreturn ' '",
+    lesson: 'y is the row, counting from 0 at the top. Ink only row 2. a ? b : c means "if a, then b, else c": a dash on row 2, a space everywhere else.',
+    hint: "return y == 2 ? '-' : ' '",
     draw: (x, y) => (y == 2 ? '-' : ' ') },
   { n: 3, title: 'Two Walls', w: 16, h: 6,
     lesson: 'x is the column. W is the width, so the last column is W - 1. || means "or": ink the first OR the last column.',
