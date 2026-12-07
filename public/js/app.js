@@ -2,8 +2,8 @@
 import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261205a';
 import { startPlasma, compileFormula } from './bg.js?v=20261205a';
 import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261205a';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId } from './puzzles.js?v=20261205a';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor } from './meta.js?v=20261205a';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261205a';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf } from './meta.js?v=20261205a';
 import { NEWS } from './news.js?v=20261205a';
 import { FEATURED, featuredById } from './featured.js?v=20261205a';
 import { music } from './music.js?v=20261205a';
@@ -212,7 +212,7 @@ function boot() {
       'mem check .............. 640K OK',
       'ascii plasma ........... OK',
       `mount /advent .......... ${ADVENT.length} doors`,
-      'mount /classic ......... 3 dailies',
+      `mount /classic ......... ${TIERS.length} dailies`,
       'sandbox worker ......... net:none  timeout:1500ms',
       '',
       '> ready_',
@@ -615,7 +615,7 @@ function adventHome() {
 /* ================================================================== */
 /*  CLASSIC HOME: the true daily Codel, 3 puzzles, cyan                */
 /* ================================================================== */
-function classicIds(t = today()) { return [1, 2, 3].map((k) => `daily-${t}-${k}`); }
+function classicIds(t = today()) { return TIERS.map((_, k) => `daily-${t}-${k + 1}`); }
 
 function classicHome() {
   setTheme(false, false); setNav('classic', 'classic'); setMode('NORMAL');
@@ -623,15 +623,15 @@ function classicHome() {
   const ids = classicIds(t).filter((id) => getPuzzle(id));
   const st = streaks();
   const doneN = ids.filter((id) => store.progress[id]?.done).length;
-  setStatus(`daily ${t} · ${doneN}/3 solved · streak ${st.cur}`);
+  setStatus(`daily ${t} · ${doneN}/${ids.length} solved · streak ${st.cur}`);
   const first = ids.find((id) => !store.progress[id]?.done) || ids[0];
   const hero = heroEl({
     festive: false,
-    tagline: 'code the picture. three a day.',
-    sub: `classic · ${t} · easy / medium / hard`,
+    tagline: 'code the picture. three a day, plus a mega.',
+    sub: `classic · ${t} · ${TIERS.join(' / ')}`,
     primary: first ? btn('PLAY TODAY', null, { href: `#/play/${first}`, primary: true }) : btn('STUDIO', null, { href: '#/studio', primary: true }),
     extra: seasonal() ? [btn('advent', null, { href: '#/' }), btn('studio', null, { href: '#/studio' })] : [btn('studio', null, { href: '#/studio' })],
-    stat: `streak ${st.cur}  ·  best ${st.best}  ·  today ${doneN}/3`,
+    stat: `streak ${st.cur}  ·  best ${st.best}  ·  today ${doneN}/${ids.length}`,
     puzzleId: ids[0],
   });
   const cards = h('div', { class: 'dailies' });
@@ -639,7 +639,8 @@ function classicHome() {
   ids.forEach((id, i) => {
     const p = getPuzzle(id), pr = store.progress[id];
     const art = h('div', { class: 'art' });
-    const lv = h('div', { class: `lvl tier-${p.tier}` }, h('span', { class: 'on', text: '█'.repeat((i + 1) * 3) }), h('span', { class: 'off', text: '░'.repeat(9 - (i + 1) * 3) }), ` ${p.tier.toUpperCase()}`);
+    const N = ids.length * 3, mega = p.tier === 'mega';
+    const lv = h('div', { class: `lvl tier-${p.tier}` }, h('span', { class: 'on', text: '█'.repeat((i + 1) * 3) }), h('span', { class: 'off', text: '░'.repeat(N - (i + 1) * 3) }), ` ${p.tier.toUpperCase()}`);
     const label = pr?.done ? 'REVIEW' : pr?.runs?.length ? 'CONTINUE' : 'PLAY';
     const info = h('div', { class: 'dinfo' },
       lv,
@@ -647,7 +648,7 @@ function classicHome() {
       h('div', { class: 'meta2', text: `${p.w} x ${p.h} · ${pr?.done ? `best ${pr.best}%` : pr?.runs?.length ? `${pr.runs.length}/${MAX_RUNS} runs` : 'unplayed'}` }),
       h('span', { class: `abtn ${pr?.done ? '' : 'pri'}`, 'aria-hidden': 'true' }, h('span', { class: 'bb', text: '[ ' }), h('span', { class: 'bl', text: label }), h('span', { class: 'bb', text: ' ]' })));
     // the whole terminal window is the link: click anywhere on it to play
-    const card = win(`${i + 1}/3 ${p.title}`, [art, info], { cls: 'daily dlink', right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier, tag: 'a' });
+    const card = win(mega ? `MEGA · ${p.title}` : `${i + 1}/${ids.length - (ids.length > 3 ? 1 : 0)} ${p.title}`, [art, info], { cls: `daily dlink ${mega ? 'mega' : ''}`, right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier, tag: 'a' });
     card.href = `#/play/${id}`; card.setAttribute('aria-label', `${label} ${p.tier}: ${p.title}`);
     cards.append(card);
     requestAnimationFrame(() => fitInto(art, gridEl(renderRef(p), { cls: 'target', tint: true }), p.w, p.h, { max: 12 }));
@@ -1732,7 +1733,53 @@ function shopCard(it, R, big) {
       it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''),
   ], { cls: `shopitem ${big ? 'featured' : ''} r-${it.rarity} ${own ? 'owned' : ''}`, right: it.sale ? 'sale' : big ? 'today only' : '' });
 }
-function shopView() {
+/** When an item next turns up in the daily shop (within 90 days), as yyyy-mm-dd, or null. */
+function nextInShop(id) {
+  const t0 = Date.parse(`${today()}T00:00:00Z`);
+  for (let d = 0; d < 90; d++) { const day = new Date(t0 + d * 864e5).toISOString().slice(0, 10), s = shopFor(day); if (s.featured.id === id || s.daily.some((i) => i.id === id)) return day; }
+  return null;
+}
+const CAT_ART = { avatar: '(^_^)', acolor: '▓▓▓', frame: '┌─┐', ncolor: 'Aa', title: '"…"', theme: '███', song: '♪♫', zen: '~≈~' };
+/** The full catalog: every item grouped by what it changes. Buy here when it is in today's shop. */
+function catalogView(type) {
+  setTheme(false, true); setNav('shop', 'shop');
+  const R = rewards(), { featured, daily } = shopFor(today()), stock = new Map([featured, ...daily].map((i) => [i.id, i]));
+  const head = pageHead('SHOP', `> catalog · ${ITEMS.filter((i) => R.has(i.id)).length}/${ITEMS.length} collected`);
+  const tabsS = h('div', { class: 'row' }, btn('today', null, { href: '#/shop' }), btn('catalog', null, { href: '#/shop/catalog', cls: 'on' }), h('span', { class: 'muted small' }, 'your bits ', h('b', { class: 'acc', text: `${BIT} ${R.w.balance}` })));
+  if (!type || !TYPE_NAMES[type]) {
+    setStatus('catalog · everything you can personalise');
+    const secs = Object.entries(TYPE_NAMES).map(([t, label]) => {
+      const all = ITEMS.filter((i) => i.type === t), mine = all.filter((i) => R.has(i.id)).length, inStock = all.filter((i) => stock.has(i.id)).length;
+      return h('a', { class: 'catsec', href: `#/shop/catalog/${t}` }, h('pre', { class: 'tart', 'aria-hidden': 'true', text: `┌─────┐
+│${center(CAT_ART[t], 5)}│
+└─────┘` }),
+        h('b', { text: label }), h('span', { class: 'muted small', text: `${mine}/${all.length} owned` }), h('span', { class: inStock ? 'acc3 small' : 'muted small', text: inStock ? `${inStock} in today's shop` : ' ' }), h('div', { class: 'bar small', text: `[${bar(Math.round((mine / all.length) * 100), 10)}]` }));
+    });
+    main.replaceChildren(h('div', { class: 'page shop' }, head, win('CATALOG', [tabsS, h('p', { class: 'muted small', text: 'everything in codel you can personalise. pick a section to browse it.' }), h('div', { class: 'catgrid' }, ...secs)], { cls: 'solid', right: `${Object.keys(TYPE_NAMES).length} sections` })));
+    return;
+  }
+  setStatus(`catalog · ${TYPE_NAMES[type]}`);
+  const list = ITEMS.filter((i) => i.type === type).sort((a, b) => (a.price || 0) - (b.price || 0));
+  const cards = list.map((it) => {
+    const own = R.has(it.id), st = stock.get(it.id), rar = rarityOf(it);
+    let act;
+    if (own) act = btn('use', () => { equipItem(it); toast(`${it.name} on`); route(); });
+    else if (st) act = btn(`${st.cost} ${BIT}`, () => buy(it, st.cost), { primary: R.w.balance >= st.cost });
+    else if (it.unlock) act = h('span', { class: 'muted small', text: 'earned by a badge' });
+    else { const nx = nextInShop(it.id); act = h('span', { class: 'muted small', text: nx ? `in the shop ${nx.slice(5).replace('-', '/')}` : 'rare: watch the shop' }); }
+    return h('div', { class: `catitem r-${rar} ${own ? 'owned' : ''}` },
+      h('div', { class: 'ibox' }, itemPreview(it)),
+      h('div', { class: 'iname' }, h('b', { text: it.name }), ' ', h('span', { class: `rar r-${rar}`, text: rar })),
+      h('div', { class: 'row' }, own ? h('span', { class: 'acc3 small', text: '✓ owned' }) : h('span', { class: 'muted small', text: it.price ? `${it.price} ${BIT}` : 'free' }), act, it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''));
+  });
+  const types = Object.keys(TYPE_NAMES), at = types.indexOf(type);
+  main.replaceChildren(h('div', { class: 'page shop' }, head, win(`CATALOG · ${TYPE_NAMES[type].toUpperCase()}`, [
+    h('div', { class: 'row' }, btn('< all sections', null, { href: '#/shop/catalog' }), btn(`< ${TYPE_NAMES[types[(at + types.length - 1) % types.length]]}`, null, { href: `#/shop/catalog/${types[(at + types.length - 1) % types.length]}` }), btn(`${TYPE_NAMES[types[(at + 1) % types.length]]} >`, null, { href: `#/shop/catalog/${types[(at + 1) % types.length]}` })),
+    h('div', { class: 'catlist' }, ...cards),
+  ], { cls: 'solid', right: `${list.filter((i) => R.has(i.id)).length}/${list.length} owned` })));
+}
+function shopView(sub, type) {
+  if (sub === 'catalog') return catalogView(type);
   setTheme(false, true); setNav('shop', 'shop'); setStatus('new stock every day at midnight');
   const R = rewards(), { featured, daily } = shopFor(today());
   const clock = h('span', { class: 'acc2' }); countdownTo(clock, { big: false });
@@ -1740,6 +1787,7 @@ function shopView() {
   main.replaceChildren(h('div', { class: 'page shop' },
     pageHead('SHOP', `> ${daily.length + 1} drops today · spend the bits you earn by coding`),
     win('SHOP', [
+      h('div', { class: 'row' }, btn('today', null, { href: '#/shop', cls: 'on' }), btn('catalog', null, { href: '#/shop/catalog', title: 'Browse everything, grouped by what it changes' })),
       h('div', { class: 'shophead' },
         h('div', {}, h('span', { class: 'muted', text: 'your bits ' }), h('b', { class: 'acc bits', text: `${BIT} ${R.w.balance}` }), h('span', { class: 'muted small', text: `  ·  collection ${ownedN}/${ITEMS.length}` })),
         h('div', {}, h('span', { class: 'muted', text: 'new stock in ' }), clock)),
@@ -1820,7 +1868,110 @@ doors    ${String(doors).padStart(2)}/25     campaign ${String(camp).padStart(3)
         return b;
       }), all.length > mine.length ? h('a', { class: 'more', href: '#/shop', text: `+${all.length - mine.length} more` }) : ''));
   })), { right: 'tap to use' });
-  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.length} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), badges));
+  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.length} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), devicesWin(), badges));
+}
+
+/* ---------- devices: move a profile between devices with a short code (online) or a link / file (anywhere) ---------- */
+const b64u = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function packProfile() {
+  const { vsSyncedAt, vsSrvUnread, ...keep } = store;
+  const data = new TextEncoder().encode(JSON.stringify({ v: 1, at: Date.now(), s: keep }));
+  if (typeof CompressionStream === 'undefined') return `r${b64u(data)}`;
+  const z = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  return `z${b64u(z)}`;
+}
+async function unpackProfile(t) {
+  try {
+    t = String(t || '').trim();
+    let bytes = unb64u(t.slice(1));
+    if (t[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else if (t[0] !== 'r') return null;
+    const o = JSON.parse(new TextDecoder().decode(bytes));
+    return o && o.v === 1 && o.s && typeof o.s === 'object' && /^[a-f0-9]{32}$/.test(o.s.player || '') ? o : null;
+  } catch (e) { return null; }
+}
+/** Merge a restored profile into this device. Best scores win, collections join up, the restored identity is kept.
+    Studio code already on this device is never overwritten. */
+function mergeProfile(inc) {
+  const a = store, b = inc.s;
+  for (const [id, p] of Object.entries(b.progress || {})) {
+    const q = a.progress[id];
+    if (!p || !Array.isArray(p.runs)) continue;
+    if (!q || (p.best || 0) > (q.best || 0) || ((p.best || 0) === (q.best || 0) && p.runs.length > q.runs.length)) a.progress[id] = { ...p, code: p.code || q?.code || '' };
+  }
+  a.owned = { ...(b.owned || {}), ...(a.owned || {}) };
+  a.likes = { ...(b.likes || {}), ...a.likes };
+  a.challenges = { ...(b.challenges || {}), ...a.challenges };
+  a.vs ||= {};
+  for (const [id, f] of Object.entries(b.vs || {})) if (!a.vs[id] || (f.t || 0) > (a.vs[id].t || 0)) a.vs[id] = f;
+  const seen = new Set((a.inbox || []).map((x) => x.key || x.t));
+  a.inbox = [...(a.inbox || []), ...(b.inbox || []).filter((x) => !seen.has(x.key || x.t))].sort((x, y) => y.t - x.t).slice(0, 60);
+  const ts = new Set((a.vsHist || []).map((x) => x.t));
+  a.vsHist = [...(a.vsHist || []), ...(b.vsHist || []).filter((x) => !ts.has(x.t))].sort((x, y) => y.t - x.t).slice(0, 100);
+  if (!a.studio || !a.studio.code) a.studio = b.studio || a.studio;
+  for (const k of ['player', 'fid', 'nick', 'equip', 'ctheme', 'customColor', 'song', 'zenCfg']) if (b[k] != null && b[k] !== '') a[k] = b[k];
+  for (const [k, v] of Object.entries(b)) if (!(k in a)) a[k] = v;
+  a.seenHelp = 1; save();
+}
+async function exportProfile(out) {
+  out.replaceChildren(h('p', { class: 'loading small', text: 'packing your profile' }));
+  const blob = await packProfile();
+  if (!API_OFF) {
+    const r = await api('sync', { op: 'save', player: store.player, blob });
+    if (r && r.code) {
+      const link = `${location.origin}${location.pathname}#/restore/${r.code}`;
+      out.replaceChildren(h('p', { text: 'on your other device, open codel > profile > restore and type:' }), h('pre', { class: 'acc3 synccode', text: bigText(r.code) }), h('p', { class: 'acc3', text: r.code.split('').join(' ') }),
+        h('p', { class: 'muted small', text: `or open this link there. it works for ${r.days} days, and making a new code cancels the old one.` }),
+        h('div', { class: 'row' }, btn('copy link', () => copyLink(link, 'restore link copied')), btn('copy code', async () => { try { await navigator.clipboard.writeText(r.code); toast('code copied'); } catch (e) { prompt('your code', r.code); } })));
+      return;
+    }
+  }
+  const link = `${location.origin}${location.pathname}#/restore/d/${blob}`;
+  out.replaceChildren(
+    h('p', { text: 'send this to your other device and open it there (it holds your whole profile, so keep it private):' }),
+    h('div', { class: 'row' }, btn('copy transfer link', () => copyLink(link, 'transfer link copied'), { primary: true }), btn('download file', () => { download(new Blob([blob], { type: 'text/plain' }), `codel-profile-${today()}.codel`); toast('saved: open it from profile > restore on the other device'); })),
+    h('p', { class: 'muted small', text: `${Math.ceil(link.length / 1024)} KB link. short codes switch on with online play.` }));
+}
+/** #/restore/<CODE> or #/restore/d/<data>: show what is in it, then merge on a yes. */
+async function restoreView(a1, a2) {
+  setTheme(false, true); setNav('profile', 'restore');
+  main.replaceChildren(h('p', { class: 'loading', text: 'opening profile' }));
+  let blob = a1 === 'd' ? a2 : null;
+  if (!blob && a1) { const r = await api('sync', { op: 'load', code: a1 }); blob = r && r.blob; if (!blob) { toast((r && r.error) || 'could not reach the server'); location.hash = '#/profile'; return; } }
+  const inc = await unpackProfile(blob);
+  if (!inc) { toast('that profile link is broken'); location.hash = '#/profile'; return; }
+  history.replaceState(null, '', '#/restore');
+  const b = inc.s, pv = Object.values(b.progress || {});
+  const same = b.player === store.player;
+  main.replaceChildren(h('div', { class: 'page center' }, win('RESTORE PROFILE', [
+    h('p', { class: 'acc', text: `# ${b.nick || 'a codel player'} · saved ${new Date(inc.at).toLocaleString()}` }),
+    h('pre', { class: 'pstats', text: `solved   ${String(pv.filter((p) => p.done).length).padStart(4)}
+perfect  ${String(pv.filter((p) => p.best === 100).length).padStart(4)}
+friends  ${String(Object.keys(b.vs || {}).length).padStart(4)}
+items    ${String(Object.keys(b.owned || {}).length).padStart(4)}` }),
+    h('p', { text: same ? 'this is the profile already on this device: merging just tops it up.' : 'merge it into this device: best scores win, items and friends join up, and this device takes that profile\'s name and ids. studio code already here stays as it is.' }),
+    h('div', { class: 'row' }, btn('merge into this device', () => { mergeProfile(inc); toast(`welcome back${store.nick ? `, ${store.nick}` : ''}`); location.hash = '#/profile'; }, { primary: true }), btn('cancel', null, { href: '#/profile' })),
+  ], { cls: 'solid hot', right: 'devices' })));
+}
+function devicesWin() {
+  const out = h('div', { class: 'syncout' });
+  const inp = h('input', { class: 'zin', maxlength: 12000, placeholder: API_OFF ? 'paste a transfer link' : 'code or link', 'aria-label': 'Restore code or link', spellcheck: 'false', autocapitalize: 'characters' });
+  const file = h('input', { type: 'file', accept: '.codel,text/plain', class: 'vh', 'aria-label': 'Open a profile file' });
+  const restore = () => {
+    const v = inp.value.trim(), m = /#\/restore\/(.+)$/.exec(v);
+    if (m) { location.hash = `#/restore/${m[1]}`; return; }
+    if (/^[A-Za-z2-9]{8}$/.test(v.replace(/\s/g, ''))) { location.hash = `#/restore/${v.replace(/\s/g, '').toUpperCase()}`; return; }
+    if (/^[zr][A-Za-z0-9_-]{20,}$/.test(v)) { location.hash = `#/restore/d/${v}`; return; }
+    toast('paste a restore code or link');
+  };
+  file.addEventListener('change', async () => { const f = file.files[0]; if (!f) return; const t = (await f.text()).trim(); location.hash = `#/restore/d/${t}`; });
+  return win('DEVICES', [
+    h('p', { class: 'small', text: 'play on your phone and your laptop: move this profile (scores, streaks, bits, items, friends) to another device. no email, no password.' }),
+    h('div', { class: 'row' }, btn('move to another device', () => exportProfile(out), { primary: true })),
+    out,
+    h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'restore' }), inp, btn('go', restore), h('label', { class: 'abtn' }, file, h('span', { class: 'bb', text: '[ ' }), h('span', { class: 'bl', text: 'file' }), h('span', { class: 'bb', text: ' ]' }))),
+  ], { right: API_OFF ? 'link mode' : 'sync code' });
 }
 
 /* ---------- versus: take turns with a friend, by link (no server needed) ----------
@@ -1862,6 +2013,7 @@ function vsScored(p, pct) {
   if (f.res && f.res.r === p.round) return; // already scored
   if (pct >= 80) f.me++; else f.them++;
   f.rounds++; f.res = { r: p.round, pct }; f.pending = null; f.t = Date.now();
+  vsLog({ fid: p.fid, n: f.n, title: p.title, pct, won: pct >= 80, side: 'me' });
   save();
 }
 function vsResultDialog(p, pr) {
@@ -1875,6 +2027,30 @@ function vsResultDialog(p, pr) {
   ), { cls: 'solid hot', right: p.title }));
   if (!dlg.open) dlg.showModal();
 }
+/* ---------- versus: inbox, history and the online layer (groups, leagues, server inbox) ---------- */
+const VS_ON = () => !API_OFF;
+/** Local inbox: what reached this device by link, plus what the server delivered. Newest first, 60 kept. */
+function inboxAdd(it) {
+  const box = (store.inbox ||= []);
+  if (it.key && box.some((x) => x.key === it.key)) return;
+  box.unshift({ t: Date.now(), read: false, ...it });
+  box.length = Math.min(box.length, 60);
+  save(); vsBadge();
+}
+/** History: finished rounds and challenges, newest first, 100 kept. side 'me' = my attempt, 'them' = theirs on my picture. */
+function vsLog(e) { const hst = (store.vsHist ||= []); hst.unshift({ t: Date.now(), ...e }); hst.length = Math.min(hst.length, 100); }
+const unreadN = () => (store.inbox || []).filter((x) => !x.read).length + (store.vsSrvUnread || 0);
+function vsBadge() {
+  const a = $('[data-nav="versus"]'); if (!a) return;
+  let b = a.querySelector('.nbadge'); const n = unreadN();
+  if (!n) { b && b.remove(); return; }
+  if (!b) { b = h('span', { class: 'nbadge' }); a.append(b); }
+  b.textContent = n > 9 ? '9+' : String(n); a.setAttribute('aria-label', `versus, ${n} unread`);
+}
+/** Call the versus API as me. Resolves null when offline. */
+const vsApi = (op, extra = {}) => (VS_ON() ? api('vs', { op, ...vsMe(), player: store.player, ...extra }) : Promise.resolve(null));
+const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
+
 /** Opening a link: an invite (#/vs/i/..) or a turn (#/vs/p/..). */
 function vsOpen(kind, payload) {
   const d = b64d(payload || '');
@@ -1882,6 +2058,7 @@ function vsOpen(kind, payload) {
   const id = vsMeet(d);
   if (!id) { toast(d.id === store.fid ? 'that is your own link: send it to a friend' : 'that versus link is broken'); location.hash = '#/versus'; return; }
   const f = vsFriend(id);
+  vsApi('friend', { to: id }); // online: both of you can now send to each other's inbox
   if (kind === 'p') {
     const w = Math.floor(+d.w), hh = Math.floor(+d.h), rows = String(d.rows || '').split('\n');
     const ok = w >= 6 && w <= 48 && hh >= 3 && hh <= 20 && rows.length === hh && rows.every((r) => r.length === w && /^[\x20-\x7e]*$/.test(r));
@@ -1890,46 +2067,214 @@ function vsOpen(kind, payload) {
     if (!f.pending || f.pending.r !== r) {
       // their result on my last picture, and the score as they see it
       if (Number.isFinite(+d.me) && Number.isFinite(+d.you)) { f.them = Math.max(0, Math.floor(+d.me)); f.me = Math.max(0, Math.floor(+d.you)); }
-      if (d.res && Number.isFinite(+d.res.pct)) f.lastTheirs = { r: +d.res.r, pct: Math.floor(+d.res.pct) };
+      if (d.res && Number.isFinite(+d.res.pct)) {
+        const pct = Math.max(0, Math.min(100, Math.floor(+d.res.pct)));
+        f.lastTheirs = { r: +d.res.r, pct };
+        vsLog({ fid: id, n: f.n, title: 'your picture', pct, won: pct < 80, side: 'them' });
+        inboxAdd({ key: `res-${id}-${+d.res.r}`, kind: 'result', from: { id, n: f.n, a: f.a }, text: `scored ${pct}% on your picture: ${pct >= 80 ? 'they matched it' : 'you stumped them'}`, href: '#/versus/history' });
+      }
       f.pending = { r, title: String(d.title || 'untitled').slice(0, 30), w, h: hh, rows, made: Math.floor(+d.made) || 0, b: Math.max(30, Math.min(MAX_CODE, Math.floor(+d.b) || 60)) };
       f.res = null; f.sent = null;
+      inboxAdd({ key: `pic-${id}-${r}`, kind: 'pic', from: { id, n: f.n, a: f.a }, text: `sent you "${f.pending.title}" (round ${r}): your turn to match it`, href: `#/play/vs-${id}-${r}` });
     }
     save();
     location.hash = '#/versus';
     toast(`${f.n || 'a friend'} sent you a picture: your turn!`);
     return;
   }
+  inboxAdd({ key: `inv-${id}`, kind: 'invite', from: { id, n: f.n, a: f.a }, text: 'is on your versus list now. make them a picture!', href: `#/vs/make/${id}` });
   save(); toast(`${f.n || 'your friend'} is on your versus list`);
-  location.hash = '#/versus';
+  location.hash = '#/versus/friends';
 }
-function versusView() {
-  setTheme(false, true); setNav('versus', 'versus'); setStatus('versus · take turns with friends');
-  const list = Object.entries(store.vs || {}).sort((a, b) => b[1].t - a[1].t);
-  const rows = list.map(([id, f]) => {
-    const status = f.pending ? h('span', { class: 'acc3', text: `your turn: match "${f.pending.title}"` })
-      : f.sent ? h('span', { class: 'muted', text: `waiting for ${f.n || 'them'}` })
-        : h('span', { class: 'acc', text: 'your turn: make a picture' });
-    const act = f.pending ? btn('play', null, { href: `#/play/vs-${id}-${f.pending.r}`, primary: true })
-      : f.sent ? btn('resend link', () => copyLink(f.sent))
-        : btn('make', null, { href: `#/vs/make/${id}`, primary: true });
-    return h('div', { class: 'vsrow' },
-      h('span', { class: 'acc vsav', text: f.a }),
-      h('div', { class: 'vsname' }, h('b', { text: f.n || 'friend' }), h('span', { class: 'muted small', text: ` #${id}` }), h('div', { class: 'small' }, status)),
-      h('pre', { class: 'vsscore', text: `${f.me} - ${f.them}` }),
-      act);
-  });
-  main.replaceChildren(h('div', { class: 'page campaign' },
-    pageHead('VERSUS', '> code a picture · send the link · they try to match it'),
-    win('VERSUS', [
-      h('p', {}, 'Duel your friends, one turn each. ', h('b', { text: 'make a picture with code' }), ', send the link. they get 6 runs to match it, with 1.5x your char count as their budget. 80% wins them the round, less wins it for you. then they send you one back.'),
-      rows.length ? h('div', { class: 'vslist' }, ...rows) : h('p', { class: 'muted', text: 'no friends yet. send your invite link, or make a picture and send it to anyone.' }),
-      h('div', { class: 'row' }, btn('copy my invite link', () => copyLink(vsInviteUrl()), { primary: !rows.length }), btn('make a picture for anyone', null, { href: '#/vs/make/new' })),
-    ], { cls: 'solid', right: `${rows.length} friend${rows.length === 1 ? '' : 's'}` }),
-    win('YOU', [
-      h('div', { class: 'pcard' }, avatarEl(), h('div', {}, h('b', { text: store.nick || 'no name yet' }), h('div', { class: 'muted small', text: `friend id #${store.fid}` }), store.nick ? '' : h('a', { href: '#/profile', class: 'small', text: 'set your name so friends know it is you' }))),
-      h('p', { class: 'acc2', text: '# groups' }),
-      h('p', { class: 'muted small', text: 'group duels and a friends leaderboard come with online play. for now every duel is between two people, by link.' }),
-    ], { right: 'profile' })));
+
+/** Pull the server inbox into the local one (online only). */
+async function vsSync() {
+  const r = await vsApi('inbox');
+  if (!r || r.error || !Array.isArray(r.items)) return false;
+  for (const it of r.items.slice().reverse()) {
+    const from = { id: cleanVsId(it.from_fid), n: cleanVsNick(it.nick), a: String(it.avatar || '(^_^)').slice(0, 12) }, bd = it.body || {};
+    if (from.id && from.id !== store.fid) { const f = vsFriend(from.id); f.n = from.n || f.n; f.a = from.a || f.a; }
+    let text = '', href = '#/versus';
+    if (it.kind === 'challenge' && getPuzzle(String(bd.puzzle || ''))) {
+      const pz = getPuzzle(bd.puzzle), pct = Math.max(0, Math.min(100, Math.floor(+bd.pct) || 0)), runs = Math.max(1, Math.min(MAX_RUNS, Math.floor(+bd.runs) || 1));
+      text = `challenges you: ${pct}% on ${pz.kind === 'advent' ? `door ${pz.n}` : `${pz.date} ${pz.tier}`}. beat it`;
+      href = `#/c/${pz.id}/${pct}/${runs}/${from.n || 'friend'}`;
+    } else if (it.kind === 'pic' && typeof bd.link === 'string' && /^[A-Za-z0-9_-]{20,6000}$/.test(bd.link)) { text = `sent you a picture: open it to play`; href = `#/vs/p/${bd.link}`; }
+    else if (it.kind === 'nudge') { text = 'nudged you: your move in versus'; href = '#/versus/friends'; }
+    else continue;
+    inboxAdd({ key: `srv-${it.id}`, kind: it.kind, from, text, href, read: !!it.read });
+  }
+  store.vsSrvUnread = 0;
+  await vsApi('read', { all: true });
+  save(); vsBadge();
+  return true;
+}
+
+function versusView(tab = 'inbox', arg = '') {
+  setTheme(false, true); setNav('versus', 'versus');
+  const TABS = ['inbox', 'friends', 'groups', 'league', 'history'];
+  if (tab === 'group' && arg) return vsGroupView(arg);
+  if (!TABS.includes(tab)) tab = 'inbox';
+  const friends = Object.entries(store.vs || {}).sort((a, b) => b[1].t - a[1].t);
+  const inbox = store.inbox || [];
+  const myTurn = friends.filter(([, f]) => f.pending).length;
+  setStatus(`versus · ${friends.length} friend${friends.length === 1 ? '' : 's'} · ${myTurn} your turn · ${VS_ON() ? 'online' : 'link mode'}`);
+  const tabs = h('div', { class: 'row vstabs', role: 'tablist', 'aria-label': 'Versus sections' }, ...TABS.map((t) => {
+    const n = t === 'inbox' ? unreadN() : t === 'friends' ? myTurn : 0;
+    const b = btn(`${t}${n ? ` ${n}` : ''}`, null, { href: `#/versus/${t}`, cls: t === tab ? 'on' : '' });
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t === tab));
+    return b;
+  }));
+  const panel = h('div', { class: 'vspanel', role: 'tabpanel' });
+  const offline = (what) => h('div', { class: 'vsoff' },
+    h('pre', { class: 'acc3 lockart', 'aria-hidden': 'true', text: '┌──────────┐\n│ ▒▒ ▒▒ ▒▒ │\n│ offline  │\n└──────────┘' }),
+    h('p', { class: 'acc', text: `> ${what} need online play` }),
+    h('p', { class: 'muted', text: 'they switch on when the codel server goes live. duels by link work right now: open friends.' }),
+    btn('friends', null, { href: '#/versus/friends', primary: true }));
+
+  if (tab === 'inbox') {
+    const rowsI = inbox.map((it, i) => h('a', { class: `vsrow inrow ${it.read ? '' : 'unread'}`, href: it.href || '#/versus', onclick: () => { it.read = true; save(); } },
+      h('span', { class: 'acc vsav', text: it.from?.a || '(^_^)' }),
+      h('div', { class: 'vsname' }, h('b', { text: it.from?.n || 'a friend' }), ' ', h('span', { class: 'muted small', text: `${{ pic: '[picture]', result: '[result]', invite: '[friend]', challenge: '[challenge]', nudge: '[nudge]', group: '[group]' }[it.kind] || ''} · ${ago(it.t)}` }), h('div', { class: 'small', text: it.text })),
+      h('span', { class: it.read ? 'muted' : 'acc3', text: it.read ? ' ' : '●' }))) ;
+    panel.append(
+      h('p', { class: 'muted small', text: 'pictures, results, challenges and invites from friends land here.' }),
+      rowsI.length ? h('div', { class: 'vslist' }, ...rowsI)
+        : h('div', { class: 'vsempty' }, h('pre', { class: 'acc3', 'aria-hidden': 'true', text: '  ┌─────┐\n  │ ─── │\n  │  ·  │\n  └─────┘' }), h('p', { text: 'inbox zero. send your invite link to a friend and challenges will show up here.' })),
+      h('div', { class: 'row' }, inbox.length ? btn('mark all read', () => { inbox.forEach((x) => (x.read = true)); save(); vsBadge(); route(); }) : '', VS_ON() ? btn('refresh', async () => { toast(await vsSync() ? 'inbox up to date' : 'could not reach the server'); route(); }) : '', inbox.length ? btn('clear', () => { if (confirm('Clear your versus inbox?')) { store.inbox = []; save(); vsBadge(); route(); } }) : ''));
+  } else if (tab === 'friends') {
+    const rowsF = friends.map(([id, f]) => {
+      const status = f.pending ? h('span', { class: 'acc3', text: `your turn: match "${f.pending.title}"` })
+        : f.sent ? h('span', { class: 'muted', text: `waiting for ${f.n || 'them'}` })
+          : h('span', { class: 'acc', text: 'your turn: make a picture' });
+      const act = f.pending ? btn('play', null, { href: `#/play/vs-${id}-${f.pending.r}`, primary: true })
+        : f.sent ? btn('resend', () => copyLink(f.sent))
+          : btn('make', null, { href: `#/vs/make/${id}`, primary: true });
+      const more = h('details', { class: 'vsmore' }, h('summary', { text: '···', 'aria-label': `more for ${f.n || 'friend'}` }), h('div', { class: 'row' },
+        VS_ON() ? btn('nudge', async () => { const r = await vsApi('send', { to: id, kind: 'nudge', body: {} }); toast(r && !r.error ? 'nudged' : (r && r.error) || 'offline'); }) : '',
+        btn('challenge today', () => vsChallenge(id)),
+        btn('remove', () => { if (confirm(`Remove ${f.n || 'this friend'} from versus?`)) { delete store.vs[id]; save(); vsApi('unfriend', { to: id }); route(); } })));
+      return h('div', { class: 'vsrow' },
+        h('span', { class: 'acc vsav', text: f.a }),
+        h('div', { class: 'vsname' }, h('b', { text: f.n || 'friend' }), h('span', { class: 'muted small', text: ` #${id}` }), h('div', { class: 'small' }, status)),
+        h('pre', { class: 'vsscore', 'aria-label': `you ${f.me}, them ${f.them}`, text: `${f.me} - ${f.them}` }),
+        act, more);
+    });
+    const code = h('input', { class: 'zin', maxlength: 11, placeholder: 'friend id, e.g. ab3kx9qwer', 'aria-label': 'Add a friend by id', spellcheck: 'false', autocapitalize: 'off' });
+    const add = () => {
+      const id = cleanVsId(code.value.replace(/^#/, '').toLowerCase());
+      if (id.length !== 10) return toast('a friend id has 10 letters and numbers');
+      if (id === store.fid) return toast('that is your own id');
+      vsFriend(id); save(); vsApi('friend', { to: id }).then((r) => toast(r && r.online === false ? 'added. they show up online once they open versus' : 'friend added'));
+      route();
+    };
+    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+    panel.append(
+      h('p', {}, 'Duel one turn each. ', h('b', { text: 'make a picture with code' }), ', send the link. they get 6 runs and 1.5x your char count. 80% wins them the round, less wins it for you. then they send one back.'),
+      rowsF.length ? h('div', { class: 'vslist' }, ...rowsF) : h('p', { class: 'muted', text: 'no friends yet. send your invite link, or make a picture and send it to anyone.' }),
+      h('div', { class: 'row' }, btn('copy my invite link', () => copyLink(vsInviteUrl()), { primary: !rowsF.length }), btn('make a picture for anyone', null, { href: '#/vs/make/new' })),
+      h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'add by id' }), code, btn('add', add)));
+  } else if (tab === 'groups') {
+    if (!VS_ON()) panel.append(offline('groups'));
+    else {
+      const list = h('div', { class: 'vslist' }, h('p', { class: 'loading', text: 'loading' }));
+      const name = h('input', { class: 'zin', maxlength: 24, placeholder: 'group name, e.g. desk crew', 'aria-label': 'New group name' });
+      const join = h('input', { class: 'zin', maxlength: 8, placeholder: 'join code', 'aria-label': 'Group join code', spellcheck: 'false', autocapitalize: 'characters' });
+      const go = (r) => { if (!r || r.error) return toast((r && r.error) || 'could not reach the server'); location.hash = `#/versus/group/${r.code}`; };
+      panel.append(
+        h('p', { class: 'muted small', text: 'a group is a private table for friends, a class or a team: everyone\'s daily scores add up, today and this week. up to 50 people, join with a 6-letter code.' }),
+        list,
+        h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'new group' }), name, btn('create', async () => go(await vsApi('group-create', { name: name.value })), { primary: true })),
+        h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'join' }), join, btn('join', async () => go(await vsApi('group-join', { code: join.value })))));
+      vsApi('hello').then((r) => {
+        if (!r || r.error) return list.replaceChildren(h('p', { class: 'muted', text: (r && r.error) || 'could not reach the server right now.' }));
+        store.vsSrvUnread = r.unread || 0; vsBadge();
+        list.replaceChildren(...(r.groups.length ? r.groups.map((g) => h('a', { class: 'vsrow', href: `#/versus/group/${g.code}` }, h('span', { class: 'acc vsav', text: '[##]' }), h('div', { class: 'vsname' }, h('b', { text: g.name }), h('div', { class: 'muted small', text: `${g.n} member${g.n === 1 ? '' : 's'} · code ${g.code}` })), h('span', { class: 'acc', text: 'open >' })))
+          : [h('p', { class: 'muted', text: 'no groups yet. make one and share the code.' })]));
+      });
+    }
+  } else if (tab === 'league') {
+    if (!VS_ON()) panel.append(offline('leagues'));
+    else {
+      panel.append(h('p', { class: 'loading', text: 'loading your league' }));
+      vsApi('league').then((L) => {
+        if (!L || L.error) return panel.replaceChildren(h('p', { class: 'muted', text: (L && L.error) || 'could not reach the server right now.' }));
+        const clock = h('span', { class: 'acc2' });
+        const tickL = () => { const s = Math.max(0, Math.floor((L.ends - Date.now()) / 1000)); clock.textContent = `${Math.floor(s / 86400)}d ${String(Math.floor(s / 3600) % 24).padStart(2, '0')}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`; };
+        tickL(); const iv = setInterval(tickL, 30e3); onCleanup(() => clearInterval(iv));
+        const ladder = h('pre', { class: 'ladder', 'aria-label': `tiers, you are in ${L.tierName}` }, ...L.tiers.slice().reverse().map((t, i) => {
+          const k = L.tiers.length - 1 - i, me = k === L.tier;
+          return h('span', { class: me ? 'acc3' : k < L.tier ? 'muted' : 'acc2', text: `${me ? '>' : ' '} ${String(k + 1)} ${t.padEnd(7)}${me ? ' < you' : ''}\n` });
+        }));
+        const rowsL = L.table.map((r, i) => {
+          const zone = i < L.up ? 'up' : i >= L.table.length - L.down ? 'down' : '';
+          return h('div', { class: `lrow ${r.fid === store.fid ? 'me' : ''} ${zone}` },
+            h('span', { text: `${String(i + 1).padStart(2)}.` }), h('span', { class: 'acc vsav', text: r.avatar || '' }), h('span', { class: 'lname', text: r.nick || `#${r.fid.slice(0, 5)}` }),
+            h('span', { class: 'muted small', text: `${r.plays} played` }), h('b', { text: `${r.pts}` }), h('span', { class: 'lz', text: zone === 'up' ? '▲' : zone === 'down' ? '▼' : '' }));
+        });
+        panel.replaceChildren(
+          h('div', { class: 'lhead' }, ladder, h('div', {},
+            h('p', {}, h('b', { class: 'acc3', text: `${L.tierName} league` }), h('span', { class: 'muted', text: ` · group ${L.cohort + 1} · ${L.table.length}/30` })),
+            L.moved ? h('p', { class: L.moved === 'up' ? 'acc3' : 'acc', text: L.moved === 'up' ? '▲ promoted last week!' : '▼ moved down last week. win it back.' }) : '',
+            h('p', { class: 'small' }, 'week ends in ', clock),
+            h('p', { class: 'muted small', text: `every puzzle you finish this week adds its score. top ${L.up || 0} go up a tier${L.down ? `, bottom ${L.down} go down` : ''}. new week every monday (UTC).` }))),
+          h('div', { class: 'ltable' }, ...rowsL),
+          h('div', { class: 'row' }, btn('play today', null, { href: '#/', primary: true }), btn('classic', null, { href: '#/classic' })));
+      });
+    }
+  } else if (tab === 'history') {
+    const hist = store.vsHist || [];
+    const won = hist.filter((x) => x.won).length;
+    panel.append(
+      h('p', { class: 'acc2', text: `# ${hist.length} rounds · ${won} won · ${hist.length - won} lost` }),
+      hist.length ? h('div', { class: 'hist vshist' }, ...hist.map((x) => h('div', { class: x.won ? 'me' : '', text: `${new Date(x.t).toISOString().slice(5, 10)}  ${x.won ? 'WIN ' : 'LOSS'}  ${String(x.pct).padStart(3)}%  ${(x.side === 'me' ? `you on "${x.title}"` : `${x.n || 'friend'} on your picture`).slice(0, 34).padEnd(34)} ${x.n ? `vs ${x.n}` : ''}` })))
+        : h('p', { class: 'muted', text: 'no finished rounds yet. your duels and challenge results show up here.' }));
+  }
+
+  main.replaceChildren(h('div', { class: 'page versus' },
+    pageHead('VERSUS', '> duel friends · groups · weekly leagues'),
+    h('div', { class: 'vscols' },
+      win(`VERSUS · ${tab.toUpperCase()}`, [tabs, panel], { cls: 'solid', right: VS_ON() ? 'online' : 'link mode' }),
+      win('YOU', [
+        h('div', { class: 'pcard' }, avatarEl(), h('div', {}, h('b', { text: store.nick || 'no name yet' }), h('div', { class: 'muted small', text: `friend id #${store.fid}` }), store.nick ? '' : h('a', { href: '#/profile', class: 'small', text: 'set your name so friends know it is you' }))),
+        h('div', { class: 'row' }, btn('copy invite link', () => copyLink(vsInviteUrl()), { primary: true }), btn('copy id', async () => { try { await navigator.clipboard.writeText(store.fid); toast('friend id copied'); } catch (e) { prompt('your friend id', store.fid); } })),
+        h('pre', { class: 'small vsrec', text: `friends  ${String(friends.length).padStart(3)}\nyour turn ${String(myTurn).padStart(2)}\nrounds   ${String((store.vsHist || []).length).padStart(3)}` }),
+        h('p', { class: 'muted small', text: VS_ON() ? 'online: friends, groups and leagues sync through the codel server.' : 'link mode: duels travel inside links, so they work with no account and no server.' }),
+      ], { right: 'profile' }))));
+  if (VS_ON() && Date.now() - (store.vsSyncedAt || 0) > 60e3) { store.vsSyncedAt = Date.now(); vsSync().then((ok) => { if (ok && location.hash.startsWith('#/versus') && (location.hash === '#/versus' || location.hash === '#/versus/inbox')) route(); }); }
+}
+
+/** Challenge a friend on today's puzzle: straight to their inbox online, or a link otherwise. */
+function vsChallenge(fid) {
+  const ids = seasonal() && isAdvent(today()) ? [adventId(Math.min(25, +today().slice(8)))] : classicIds();
+  const id = ids.find((x) => store.progress[x]?.done) || ids[0], pr = store.progress[id], f = vsFriend(fid);
+  if (!pr || !pr.done) { toast('finish today\'s puzzle first, then challenge them on it'); location.hash = `#/play/${id}`; return; }
+  const p = getPuzzle(id);
+  if (VS_ON()) vsApi('send', { to: fid, kind: 'challenge', body: { puzzle: id, pct: pr.best, runs: pr.runs.length } }).then((r) => toast(r && !r.error ? `challenge sent to ${f.n || 'your friend'}` : (r && r.error) || 'could not send'));
+  else copyLink(challengeUrl(p, pr), 'challenge link copied: send it to them');
+}
+
+/** One group: today's table and this week's, invite code, leave and remove. */
+async function vsGroupView(code) {
+  setTheme(false, true); setNav('versus', 'versus');
+  if (!VS_ON()) { location.hash = '#/versus/groups'; return; }
+  main.replaceChildren(h('p', { class: 'loading', text: 'loading group' }));
+  const g = await vsApi('group', { code });
+  if (!g || g.error) { toast((g && g.error) || 'could not reach the server'); location.hash = '#/versus/groups'; return; }
+  setStatus(`group ${g.name} · ${g.week.length}/${g.cap}`);
+  const table = (rowsG, label) => h('div', { class: 'ltable' }, h('div', { class: 'acc', text: label }), ...rowsG.map((r, i) => h('div', { class: `lrow ${r.fid === store.fid ? 'me' : ''}` },
+    h('span', { text: `${String(i + 1).padStart(2)}.` }), h('span', { class: 'acc vsav', text: r.avatar || '' }), h('span', { class: 'lname', text: `${r.nick || `#${r.fid.slice(0, 5)}`}${r.role === 'owner' ? ' ★' : ''}` }),
+    h('span', { class: 'muted small', text: `${r.plays} played` }), h('b', { text: `${r.pts}` }),
+    g.mine && r.fid !== store.fid ? h('button', { type: 'button', class: 'linkish small', text: 'remove', onclick: async () => { if (!confirm(`Remove ${r.nick || 'them'} from ${g.name}?`)) return; const x = await vsApi('group-kick', { code: g.code, who: r.fid }); toast(x && !x.error ? 'removed' : (x && x.error) || 'failed'); route(); } }) : h('span', {}))));
+  const invite = `join my codel group "${g.name}": open versus > groups and enter ${g.code}\n${location.origin}${location.pathname}#/versus/groups`;
+  main.replaceChildren(h('div', { class: 'page versus' },
+    pageHead('VERSUS', `> group · ${g.name}`),
+    win(`GROUP · ${g.name.toUpperCase()}`, [
+      h('div', { class: 'row' }, btn('< groups', null, { href: '#/versus/groups' }), btn(`code ${g.code}`, async () => doShare(invite), { primary: true, title: 'Copy an invite with the join code' }), btn('refresh', () => route()),
+        btn('leave', async () => { if (!confirm(`Leave ${g.name}?`)) return; const x = await vsApi('group-leave', { code: g.code }); if (x && !x.error) { toast('left the group'); location.hash = '#/versus/groups'; } else toast((x && x.error) || 'failed'); })),
+      h('div', { class: 'gtables' }, table(g.today, '# today'), table(g.week, '# this week')),
+      h('p', { class: 'muted small', text: 'points = your best score on every puzzle you finish (each puzzle once). advent doors and classic dailies all count.' }),
+    ], { cls: 'solid', right: `${g.week.length}/${g.cap} members` })));
 }
 const VS_SIZES = [['small', 24, 8], ['medium', 32, 12], ['large', 40, 16]];
 function vsMakeView(fid) {
@@ -1996,6 +2341,7 @@ function challengeView(id, pct, runs, nick) {
   if (!p || !(pct >= 0 && pct <= 100) || !(runs >= 1 && runs <= MAX_RUNS)) return notFound();
   const festive = p.kind === 'advent';
   setTheme(festive, true); setNav('', 'challenge'); setStatus(`challenge from ${nick}`);
+  if (!store.challenges[id]) inboxAdd({ key: `ch-${id}-${nick}`, kind: 'challenge', from: { n: nick, a: '(^_^)' }, text: `challenged you: ${pct}% in ${runs} on ${p.kind === 'advent' ? `door ${p.n}` : `${p.date} ${p.tier}`}`, href: `#/c/${id}/${pct}/${runs}/${nick}`, read: true });
   store.challenges[id] = { nick, pct, runs, t: Date.now() };
   const keys = Object.keys(store.challenges); // keep the last 30
   if (keys.length > 30) keys.sort((a, b) => store.challenges[a].t - store.challenges[b].t).slice(0, keys.length - 30).forEach((k) => delete store.challenges[k]);
@@ -2040,9 +2386,10 @@ function route() {
   else if (a === 'learn') learnView();
   else if (a === 'zen') zenView(b);
   else if (a === 'campaign') (CAMPAIGN_OPEN || (LOCAL && new URLSearchParams(location.search).has('campaign')) ? campaignView(b) : campaignLocked());
-  else if (a === 'shop') shopView();
+  else if (a === 'shop') shopView(b, c);
   else if (a === 'profile') profileView();
-  else if (a === 'versus') versusView();
+  else if (a === 'versus') versusView(b, c);
+  else if (a === 'restore') b ? restoreView(b, c) : (location.hash = '#/profile');
   else if (a === 'vs' && (b === 'i' || b === 'p') && c) vsOpen(b, c);
   else if (a === 'vs' && b === 'make' && c) vsMakeView(c);
   else notFound();
@@ -2181,6 +2528,6 @@ function openHelp() {
   setInterval(dayCheck, 15e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) dayCheck(); });
   await boot();
-  route();
+  route(); vsBadge();
   if (!store.seenHelp) setTimeout(openHelp, 400);
 })();
