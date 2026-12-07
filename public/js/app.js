@@ -2048,7 +2048,7 @@ function vsBadge() {
   b.textContent = n > 9 ? '9+' : String(n); a.setAttribute('aria-label', `versus, ${n} unread`);
 }
 /** Call the versus API as me. Resolves null when offline. */
-const vsApi = (op, extra = {}) => (VS_ON() ? api('vs', { op, ...vsMe(), player: store.player, ...extra }) : Promise.resolve(null));
+const vsApi = (op, extra = {}) => (VS_ON() ? api('vs', { op, player: store.player, fid: store.fid, nick: store.nick || '', a: vsMe().a, ...extra }) : Promise.resolve(null));
 const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
 
 /** Opening a link: an invite (#/vs/i/..) or a turn (#/vs/p/..). */
@@ -2207,7 +2207,7 @@ function versusView(tab = 'inbox', arg = '') {
           return h('span', { class: me ? 'acc3' : k < L.tier ? 'muted' : 'acc2', text: `${me ? '>' : ' '} ${String(k + 1)} ${t.padEnd(7)}${me ? ' < you' : ''}\n` });
         }));
         const rowsL = L.table.map((r, i) => {
-          const zone = i < L.up ? 'up' : i >= L.table.length - L.down ? 'down' : '';
+          const zone = i < L.up && r.pts > 0 ? 'up' : i >= L.table.length - L.down ? 'down' : '';
           return h('div', { class: `lrow ${r.fid === store.fid ? 'me' : ''} ${zone}` },
             h('span', { text: `${String(i + 1).padStart(2)}.` }), h('span', { class: 'acc vsav', text: r.avatar || '' }), h('span', { class: 'lname', text: r.nick || `#${r.fid.slice(0, 5)}` }),
             h('span', { class: 'muted small', text: `${r.plays} played` }), h('b', { text: `${r.pts}` }), h('span', { class: 'lz', text: zone === 'up' ? '▲' : zone === 'down' ? '▼' : '' }));
@@ -2314,6 +2314,8 @@ function vsMakeView(fid) {
     const url = `${location.origin}${location.pathname}#/vs/p/${b64e(payload)}`;
     if (fr) { fr.sent = url; fr.t = Date.now(); }
     draft.title = ''; save();
+    // online: it also lands straight in their versus inbox
+    if (fr && VS_ON()) vsApi('send', { to: fid, kind: 'pic', body: { link: url.split('#/vs/p/')[1] } }).then((r) => { if (r && !r.error) toast(`sent to ${fr.n || 'your friend'}'s inbox, and the link is copied`); });
     copyLink(url, 'link copied: send it to your friend');
     $('#resBody').replaceChildren(win('SENT', h('div', {},
       h('p', { text: `your picture "${payload.title}" is ready. send this link${fr ? ` to ${fr.n || 'your friend'}` : ' to anyone'}:` }),
