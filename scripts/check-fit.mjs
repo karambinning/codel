@@ -10,9 +10,9 @@ import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 
 const BASE = (process.argv[2] || 'http://localhost:8790').replace(/\/$/, '');
-const SIZES = [[375, 667], [390, 844], [768, 1024], [720, 900], [1280, 720], [1440, 900], [1920, 1080]];
-// Views that should fit on one screen. Long-form reading pages (learn, privacy, terms) are exempt.
-const VIEWS = (process.env.VIEWS || '/,/classic,/studio,/gallery,/stats,/history,/zen,/shop,/profile,/versus,/campaign,/play/daily-2026-12-07-1,/play/daily-2026-12-07-4,/play/advent-2026-07,/art/f-matrix')
+const SIZES = [[375, 667], [390, 844], [768, 1024], [720, 900], [1000, 800], [1280, 720], [1280, 800], [1366, 768], [1440, 900], [1536, 864], [1920, 1080]];
+// Views that should fit on one screen (both editions: advent home and classic). Privacy and terms are long-form and exempt.
+const VIEWS = (process.env.VIEWS || '/,/classic,/learn,/studio,/gallery,/stats,/history,/zen,/shop,/profile,/versus,/campaign,/play/daily-2026-12-07-1,/play/daily-2026-12-07-4,/play/advent-2026-07,/art/f-matrix')
   .split(',');
 const SLACK = 2; // px of rounding we ignore
 
@@ -43,7 +43,13 @@ const MEASURE = `(() => {
   const out = [], vh = innerHeight, vw = innerWidth, S = ${SLACK};
   const se = document.scrollingElement;
   if (se.scrollHeight > vh + S) out.push('page +' + (se.scrollHeight - vh) + 'px tall');
-  if (se.scrollWidth > vw + S) out.push('page +' + (se.scrollWidth - vw) + 'px wide');
+  if (se.scrollWidth > se.clientWidth + S) out.push('page +' + (se.scrollWidth - se.clientWidth) + 'px wide');
+  if (document.body.scrollWidth > document.body.clientWidth + S) out.push('body +' + (document.body.scrollWidth - document.body.clientWidth) + 'px wide');
+  // top nav: every tab shown in full, or folded into the menu
+  const nav = document.getElementById('mainNav'), bar = document.querySelector('.bar');
+  if (nav && nav.offsetParent && nav.scrollWidth > nav.clientWidth + 1) out.push('nav tabs cut off by ' + (nav.scrollWidth - nav.clientWidth) + 'px');
+  if (bar && bar.scrollWidth > bar.clientWidth + 1) out.push('top bar +' + (bar.scrollWidth - bar.clientWidth) + 'px wide');
+  if (nav && nav.offsetParent) for (const a of nav.children) { const r = a.getBoundingClientRect(); if (a.offsetParent && (r.right > vw + 1 || r.left < -1)) { out.push('nav tab off screen: ' + a.textContent.trim()); break; } }
   // windows and buttons that run off the right edge (main clips them, so they'd be cut off rather than scroll)
   for (const el of document.querySelectorAll('main .win, main .abtn, main .tabstrip')) {
     const r = el.getBoundingClientRect();

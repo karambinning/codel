@@ -75,7 +75,7 @@ header, main, footer { position: relative; z-index: 2; }
 .pu { color: var(--acc2); } .pd { color: var(--muted); } .ph { color: var(--acc); text-shadow: var(--glow); }
 .cur { color: var(--acc3); animation: blink 1.05s steps(1) infinite; margin-left: 2px; }
 @keyframes blink { 50% { opacity: 0; } }
-.nav { display: flex; gap: 2px; align-items: center; justify-content: flex-end; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.nav { display: flex; gap: 2px; align-items: center; justify-content: flex-end; flex-wrap: nowrap; overflow: hidden; min-width: 0; }
 .nav a, .nav button { background: none; border: 0; cursor: pointer; color: var(--muted); padding: 3px 6px; text-decoration: none !important; white-space: nowrap; }
 .nav .k { color: var(--dim); margin-right: 3px; }
 .nav a:hover, .nav button:hover { color: var(--text); }
@@ -925,3 +925,17 @@ body.wall #main { position: fixed; inset: 0; padding: 0; margin: 0; max-width: n
   .zenpanel .zchips { gap: 0 .4ch; } .zenpanel .zchips button { padding: 0 3px; }
   .zenpanel .ztabs { margin-bottom: 3px; } .zenpanel .zfoot { margin-top: 3px; }
 }
+
+/* the nav folds into the menu sheet at any width where the tabs don't all fit (app.js sets body.navfold) */
+body.navfold .menubtn { display: inline-block; }
+body.navfold .bar .nav { display: none; }
+body.navfold.navopen .bar .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; position: fixed; top: 34px; left: 8px; right: 8px; z-index: 50;
+  background: var(--bg); border: 1px solid var(--frame); padding: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .6); margin: 0; overflow: visible; }
+body.navfold.navopen .nav a, body.navfold.navopen .nav button { font-size: 14px; padding: 8px 6px; text-align: left; border: 1px dashed var(--dim); }
+body.navfold.navopen .nav .lk, body.navfold.navopen .nav .mlab, body.navfold.navopen .nav a.navlock { display: inline; }
+body.navfold.navopen #helpBtn { font-size: 14px; }
+body.navfold.navopen .nav a.on { border-style: solid; }
+/* never scroll sideways: long words wrap, wide art is clipped by its own box */
+html, body { overflow-x: hidden; max-width: 100%; }
+main, .page, .win, .win-body { min-width: 0; }
+main p, main li, main .small { overflow-wrap: anywhere; }

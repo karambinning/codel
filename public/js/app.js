@@ -1,18 +1,18 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zd';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zd';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zd';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zd';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zd';
-import { NEWS } from './news.js?v=20261207zd';
-import { FEATURED, featuredById } from './featured.js?v=20261207zd';
-import { music } from './music.js?v=20261207zd';
-import { weekKey, themeFor } from './weekly.js?v=20261207zd';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zd';
-import { ERAS, HITS } from './history.js?v=20261207zd';
-import { TRY } from './tryit.js?v=20261207zd';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zd';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zd';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zf';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zf';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zf';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zf';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zf';
+import { NEWS } from './news.js?v=20261207zf';
+import { FEATURED, featuredById } from './featured.js?v=20261207zf';
+import { music } from './music.js?v=20261207zf';
+import { weekKey, themeFor } from './weekly.js?v=20261207zf';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zf';
+import { ERAS, HITS } from './history.js?v=20261207zf';
+import { TRY } from './tryit.js?v=20261207zf';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zf';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zf';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -3253,6 +3253,18 @@ function openHelp() {
   navEl.addEventListener('click', (e) => { if (e.target.closest('a, #helpBtn')) menu(false); });
   addEventListener('hashchange', () => menu(false));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('navopen')) menu(false); });
+  // any width: if every tab can't be shown in full, the nav folds into the same menu sheet phones use
+  const bar = $('.bar');
+  const fitNav = () => {
+    const b = document.body;
+    if (b.classList.contains('navopen')) return;
+    b.classList.remove('navfold');
+    if (innerWidth > 760 && (navEl.scrollWidth > navEl.clientWidth + 1 || bar.scrollWidth > bar.clientWidth + 1)) b.classList.add('navfold');
+  };
+  let navT = 0;
+  const fitSoon = () => { cancelAnimationFrame(navT); navT = requestAnimationFrame(fitNav); };
+  addEventListener('resize', fitSoon); addEventListener('hashchange', fitSoon);
+  document.fonts?.ready.then(fitSoon); fitSoon();
   $('#fbLink').addEventListener('click', (e) => { e.preventDefault(); openFeedback(); });
   // music button opens a small panel: on/off + volume. M still switches it on/off.
   if (typeof store.vol === 'number') music.setVolume(store.vol);
