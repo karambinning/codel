@@ -3221,6 +3221,7 @@ function showFitDbg() {
 {
   const onSize = () => { if (sizeShell()) fitGuardSoon(); else if (fitDbg) showFitDbg(); };
   addEventListener('resize', onSize); addEventListener('orientationchange', onSize);
+  addEventListener('scroll', () => { if (!document.body.classList.contains('doc-page') && (scrollX || scrollY)) scrollTo(0, 0); }, { passive: true });
   document.addEventListener('fullscreenchange', onSize); document.addEventListener('webkitfullscreenchange', onSize);
   if (window.visualViewport) { visualViewport.addEventListener('resize', onSize); visualViewport.addEventListener('scroll', onSize); }
   sizeShell();
