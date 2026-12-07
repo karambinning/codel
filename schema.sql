@@ -147,3 +147,52 @@ CREATE TABLE IF NOT EXISTS sync (
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sync_player ON sync (player);
+
+-- National leaderboards: only the 2-letter country of a player's latest result.
+CREATE TABLE IF NOT EXISTS player_cc (
+  player  TEXT PRIMARY KEY,
+  cc      TEXT NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS player_cc_cc ON player_cc (cc);
+
+-- Gallery comments, comment reports (auto-hide from distinct networks) and share counts.
+CREATE TABLE IF NOT EXISTS comments (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  art     INTEGER NOT NULL,
+  player  TEXT    NOT NULL,
+  nick    TEXT    NOT NULL DEFAULT 'anon',
+  text    TEXT    NOT NULL,
+  ip      TEXT    NOT NULL DEFAULT '',
+  created INTEGER NOT NULL,
+  reports INTEGER NOT NULL DEFAULT 0,
+  hidden  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS comments_art ON comments (art, id);
+CREATE TABLE IF NOT EXISTS comment_reports (
+  comment INTEGER NOT NULL,
+  ip      TEXT    NOT NULL,
+  PRIMARY KEY (comment, ip)
+);
+CREATE TABLE IF NOT EXISTS art_shares (
+  art INTEGER PRIMARY KEY,
+  n   INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS share_log (
+  art    INTEGER NOT NULL,
+  player TEXT    NOT NULL,
+  PRIMARY KEY (art, player)
+);
+
+-- Accounts: a unique name + a secret phrase (only a salted PBKDF2 hash is kept). blob = the latest compressed profile.
+CREATE TABLE IF NOT EXISTS accounts (
+  handle  TEXT PRIMARY KEY,   -- lower-case name
+  name    TEXT NOT NULL,      -- as typed
+  salt    TEXT NOT NULL,
+  hash    TEXT NOT NULL,
+  player  TEXT NOT NULL UNIQUE,
+  fid     TEXT NOT NULL,
+  blob    TEXT NOT NULL DEFAULT '',
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);

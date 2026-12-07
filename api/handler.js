@@ -6,6 +6,7 @@ import { renderRef, score, validGrid, countChars, MAX_RUNS, MAX_CODE, STUDIO_MAX
 import { cleanText, isClean } from './moderation.js';
 import { weekKey, prevWeek, themeFor } from '../public/js/weekly.js';
 import { versus, sync } from './versus.js';
+import { countryOf, setCountry, board, comments, addComment, commentAct, share, account } from './social.js';
 
 const PLAYER_RE = /^[a-f0-9]{32}$/;
 const NICK_RE = /^[A-Za-z0-9_\-]{2,16}$/;
@@ -140,8 +141,9 @@ async function leaders(db, player) {
   return { ...lists, you };
 }
 
-const ART_COLS = 'id, nick, title, w, h, output, code, likes, created';
-const LIST_COLS = 'id, nick, title, w, h, output, likes, created'; // lists skip code (can be 20 KB each)
+const SOCIAL_COLS = '(SELECT COUNT(*) FROM comments c WHERE c.art = art.id AND c.hidden = 0) AS ncom, COALESCE((SELECT n FROM art_shares s WHERE s.art = art.id), 0) AS shares';
+const ART_COLS = `id, nick, title, w, h, output, code, likes, created, ${SOCIAL_COLS}`;
+const LIST_COLS = `id, nick, title, w, h, output, likes, created, ${SOCIAL_COLS}`; // lists skip code (can be 20 KB each)
 const artOut = (r) => r && ({ ...r, output: r.output.split('\n') });
 
 async function route(req, env, url) {
@@ -186,6 +188,7 @@ async function route(req, env, url) {
       memo.delete(`ps:${p.id}`); // the player should see themselves counted straight away
       streak = await bumpStreak(db, b.player, nick, p.date, pct);
     }
+    await setCountry(db, b.player, countryOf(req));
     return json({ pct, stats: await puzzleStats(db, p.id, b.player), streak });
   }
 
@@ -196,6 +199,20 @@ async function route(req, env, url) {
   }
 
   if (path === '/api/leaders' && method === 'GET') return json(await leaders(db, url.searchParams.get('player')));
+
+  /* ---------- leaderboards: global / friends / national ---------- */
+  if (path === '/api/board' && method === 'GET') {
+    const q = Object.fromEntries(url.searchParams);
+    const r = await board(db, q, countryOf(req), dayBefore(dayBefore(latestDate())));
+    return json(r.data, r.status);
+  }
+
+  /* ---------- accounts: name + secret phrase ---------- */
+  if (path === '/api/account' && method === 'POST') {
+    const b = await body(req, 260000);
+    const r = await account(db, b, await hashIp(req, env), limit);
+    return json(r.data, r.status);
+  }
 
   /* ---------- weekly studio challenge ---------- */
   if (path === '/api/challenge' && method === 'GET') {
@@ -268,6 +285,21 @@ async function route(req, env, url) {
   if (m && method === 'GET') {
     const r = await db.prepare(`SELECT ${ART_COLS} FROM art WHERE id = ? AND hidden = 0`).bind(+m[1]).first();
     return r ? json(artOut(r)) : bad('not found', 404);
+  }
+
+  m = /^\/api\/gallery\/(\d+)\/comments$/.exec(path);
+  if (m && method === 'GET') { const r = await comments(db, +m[1], url.searchParams.get('player')); return json(r.data, r.status); }
+  m = /^\/api\/gallery\/(\d+)\/(comment|share)$/.exec(path);
+  if (m && method === 'POST') {
+    const b = await body(req, 8000);
+    const r = m[2] === 'comment' ? await addComment(db, +m[1], b, await hashIp(req, env), limit) : await share(db, +m[1], b);
+    return json(r.data, r.status);
+  }
+  m = /^\/api\/comment\/(\d+)\/(delete|report)$/.exec(path);
+  if (m && method === 'POST') {
+    const b = await body(req, 4000);
+    const r = await commentAct(db, +m[1], m[2], b, await hashIp(req, env), +(env.REPORT_THRESHOLD || 3));
+    return json(r.data, r.status);
   }
 
   m = /^\/api\/gallery\/(\d+)\/(like|report)$/.exec(path);

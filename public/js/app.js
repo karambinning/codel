@@ -421,7 +421,7 @@ function fitTree(box) {
 const TILES = [
   { key: 'gallery', label: 'gallery', art: '▚▞▚', href: '#/gallery' },
   { key: 'zen', label: 'zen', art: '~≈~', href: '#/zen' },
-  { key: 'campaign', label: 'campaign', art: '>>>', href: '#/campaign', soon: '16/12' },
+  { key: 'campaign', label: 'campaign', art: '>>>', href: '#/campaign', locked: true },
   { key: 'learn', label: 'learn', art: '{ }', href: '#/learn', locked: true },
   { key: 'versus', label: 'versus', art: '<×>', href: '#/versus' },
   { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
@@ -430,9 +430,10 @@ const TILES = [
 ];
 function tilesEl() {
   return h('nav', { class: 'tiles', 'aria-label': 'More' }, ...TILES.map((t) => {
-    const inner = [h('pre', { class: 'tart', 'aria-hidden': 'true', text: `┌───┐\n│${t.art}│\n└───┘` }), h('span', { class: 'tlab', text: t.locked ? `${t.label}·lock` : t.soon ? `${t.label}·${t.soon}` : t.label })];
+    // locked tiles: same icon in yellow with a padlock shackle on top; they still open so people can look inside
+    const inner = [h('pre', { class: 'tart', 'aria-hidden': 'true', text: t.locked ? ` ╭─╮\n┌┴─┴┐\n│${t.art}│\n└───┘` : `┌───┐\n│${t.art}│\n└───┘` }), h('span', { class: 'tlab', text: t.label })];
     return t.href
-      ? h('a', { class: `tile ${t.locked ? 'locked' : ''}`, href: t.href, title: t.locked ? `${t.label} (locked while we build it)` : t.label }, ...inner)
+      ? h('a', { class: `tile ${t.locked ? 'locked' : ''}`, href: t.href, title: t.locked ? `${t.label}: coming soon, have a look inside` : t.label, 'aria-label': t.locked ? `${t.label} (coming soon)` : null }, ...inner)
       : h('button', { class: 'tile', type: 'button', onclick: t.action, title: t.label }, ...inner);
   }));
 }
@@ -1244,7 +1245,7 @@ function artCard(a) {
     const r = await api(`gallery/${a.id}/like`, { player: store.player });
     if (r && !r.error) { store.likes[a.id] = 1; save(); likeB.querySelector('.bl').textContent = `♥ ${r.likes}`; likeB.classList.add('liked'); }
   }, { cls: `small ${liked ? 'liked' : ''}` });
-  const tag = a.featured ? h('span', { class: 'feat', text: '★ featured' }) : likeB;
+  const tag = a.featured ? h('span', { class: 'feat', text: '★ featured' }) : h('span', { class: 'acts' }, likeB, h('a', { class: 'abtn small', href: `#/art/${a.id}`, title: `${a.ncom || 0} comments`, 'aria-label': `${a.ncom || 0} comments` }, h('span', { class: 'bl', text: `💬 ${a.ncom || 0}` })));
   const card = win(a.title, [box, h('div', { class: 'meta' }, h('span', { class: 'muted', text: `by ${byName(a)}` }), h('span', { class: 'acts' }, tag, btn(a.featured ? '▶ run' : 'view', null, { href: `#/art/${a.id}`, cls: 'small' })))], { cls: 'art', right: `${a.w}x${a.h}` });
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target' }), a.w, a.h, { max: 9, min: 2 }));
   // one click anywhere on the card opens it (and it starts running)
@@ -1254,6 +1255,43 @@ function artCard(a) {
   card.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });
   galleryOrder.includes(a.id) || galleryOrder.push(a.id);
   return card;
+}
+/** Share a piece: the phone share sheet, or copy the link. Counted once per player on the server. */
+async function shareArt(a, b) {
+  const url = `${location.origin}${location.pathname}#/art/${a.id}`;
+  await doShare(`"${a.title}" by ${byName(a)} · made with code on Codel\n${url}`);
+  if (a.featured) return;
+  const r = await api(`gallery/${a.id}/share`, { player: store.player });
+  if (r && !r.error && b) b.querySelector('.bl').textContent = `share · ${r.shares}`;
+}
+/** The comment thread under a community piece. The artist can tidy their own thread. */
+function commentsWin(a) {
+  const list = h('div', { class: 'cmts', 'aria-live': 'polite' }, h('div', { class: 'loading', text: 'loading comments' }));
+  const inp = h('input', { class: 'zin', maxlength: 240, placeholder: `say something nice${store.nick ? `, ${store.nick}` : ''}`, 'aria-label': 'Write a comment' });
+  const w = win(`COMMENTS · ${a.ncom || 0}`, [list, h('div', { class: 'zrow cform' }, inp, btn('post', () => send(), { primary: true }))], { right: 'be kind', cls: 'cwin' });
+  const setCount = (n) => { w.querySelector('.wtt').textContent = `COMMENTS · ${n}`; };
+  const load = async () => {
+    const r = await api(`gallery/${a.id}/comments?player=${store.player}`);
+    if (!r || r.error) return list.replaceChildren(h('div', { class: 'muted', text: API_OFF ? 'comments switch on with the codel server.' : 'comments could not load right now.' }));
+    setCount(r.items.length);
+    list.replaceChildren(...(r.items.length ? r.items.map((c) => h('div', { class: `cmt ${c.mine ? 'me' : ''}` },
+      h('div', {}, h('span', { class: 'acc', text: c.nick }), h('span', { class: 'muted small', text: `  ${ago(c.created) === 'now' ? 'just now' : `${ago(c.created)} ago`}` }),
+        h('span', { class: 'cacts' },
+          c.canDelete ? btn('delete', async () => { const r = await api(`comment/${c.id}/delete`, { player: store.player }); if (r && !r.error) load(); else toast('could not delete'); }, { cls: 'small' }) : '',
+          c.mine ? '' : btn('report', async () => { if (!confirm('Report this comment to the moderators?')) return; const r = await api(`comment/${c.id}/report`, { player: store.player }); toast(r && !r.error ? 'reported. thank you.' : 'could not report'); }, { cls: 'small' }))),
+      h('div', { class: 'ctext', text: c.text })))
+      : [h('div', { class: 'muted', text: 'no comments yet. say what you love about it.' })]));
+  };
+  const send = async () => {
+    const text = inp.value.trim();
+    if (!text) return inp.focus();
+    const r = await api(`gallery/${a.id}/comment`, { player: store.player, nick: store.nick || 'anon', text });
+    if (!r || r.error) return toast(r ? r.error : 'offline: try again');
+    inp.value = ''; load();
+  };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+  load();
+  return w;
 }
 /** Pieces made by the team with code (or by a tester) are credited to Claude, which wrote them. */
 const byName = (a) => (/^(codel|tester)$/i.test(a.nick || '') ? `${a.nick} (Claude)` : a.nick);
@@ -1304,6 +1342,7 @@ async function artView(id) {
     const r = await api(`gallery/${a.id}/report`, { player: store.player, reason });
     toast(r && !r.error ? 'reported. thank you.' : 'could not report');
   });
+  const shareB = btn(`share${a.shares ? ` · ${a.shares}` : ''}`, () => shareArt(a, shareB), { title: 'Share a link to this piece' });
   const remix = btn('remix', () => { store.studio.code = a.code; store.studio.v2 = 1; const i = SIZES.findIndex(([w, hh]) => w === a.w && hh === a.h); if (i >= 0) store.studio.size = i; save(); location.hash = '#/studio'; });
   const out = h('div', { class: 'stdout' });
   let live = null;
@@ -1323,9 +1362,10 @@ async function artView(id) {
   const keys = (e) => { if (e.target.closest?.('input, textarea, iframe') || $('dialog[open]')) return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); };
   addEventListener('keydown', keys); onCleanup(() => removeEventListener('keydown', keys));
   main.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'row' }, btn('gallery', null, { href: '#/gallery' }), at >= 0 ? prevB : '', at >= 0 ? nextB : '', runB, ...(a.featured ? [] : [likeB]), remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${byName(a)}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
+    h('div', { class: 'row' }, btn('gallery', null, { href: '#/gallery' }), at >= 0 ? prevB : '', at >= 0 ? nextB : '', runB, ...(a.featured ? [] : [likeB]), shareB, remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${byName(a)}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
     w, out,
-    h('details', { class: 'peek' }, h('summary', { text: 'view code' }), h('pre', { text: a.code }))));
+    h('details', { class: 'peek' }, h('summary', { text: 'view code' }), h('pre', { text: a.code })),
+    a.featured ? '' : commentsWin(a)));
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target', tint: true }), a.w, a.h));
   setTimeout(() => { if (box.isConnected && !live) runB.click(); }, 350); // start it straight away: no extra click
 }
@@ -1352,19 +1392,51 @@ function statsView() {
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
   const dayW = win('CLASSIC', [daily, h('label', { class: 'field' }, h('span', { class: 'acc', text: '> leaderboard name' }), nickIn)], { cls: 'scroll', right: 'history' });
-  const board = h('div', { class: 'hist' }, h('div', { class: API_OFF ? 'muted' : 'loading', text: API_OFF ? 'the global leaderboard is switching on very soon. your streak is counted on this device.' : 'loading' }));
-  const boardW = win('LEADERBOARD', board, { cls: 'scroll', right: 'daily streaks · global' });
-  main.replaceChildren(h('div', { class: 'stats' }, top, advW, dayW, boardW));
-  if (!API_OFF) api(`leaders?player=${store.player}`).then((L) => {
-    if (!L || L.error) return board.replaceChildren(h('div', { class: 'muted', text: 'leaderboard unavailable right now.' }));
-    const row = (i, n, v, me) => h('div', { class: me ? 'me' : '', text: `${String(i + 1).padStart(2)}. ${n.padEnd(16)} ${v}` });
-    board.replaceChildren(
-      h('div', { class: 'acc', text: `longest streaks alive · ${L.players} players` }),
-      ...(L.streaks.length ? L.streaks.map((r, i) => row(i, r.nick, `${String(r.streak).padStart(3)} days  best ${r.best}`, r.nick === store.nick)) : [h('div', { class: 'muted', text: 'nobody yet. play today to start one.' })]),
-      h('div', { class: 'acc', text: 'most perfect pictures' }),
-      ...(L.perfect.length ? L.perfect.map((r, i) => row(i, r.nick, `${String(r.perfect).padStart(3)} perfect`, r.nick === store.nick)) : [h('div', { class: 'muted', text: 'none yet.' })]),
-      h('div', { class: 'acc2', text: L.you ? `you: streak ${L.you.streak}${L.you.rank ? ` (#${L.you.rank})` : ''} · best ${L.you.best} · ${L.you.perfect} perfect${store.nick ? '' : ' · set a name below to appear here'}` : 'you: finish today\'s puzzle to get on the board' }));
-  });
+  main.replaceChildren(h('div', { class: 'stats' }, top, advW, dayW, boardWin()));
+}
+
+/* ---------- leaderboards: global · friends · national, by this week's points, live streaks or perfect pictures ---------- */
+const LB = { scope: 'global', metric: 'week' };
+const LB_SCOPES = [['global', 'global'], ['friends', 'friends'], ['country', 'national']];
+const LB_METRICS = [['week', 'this week'], ['streak', 'streak'], ['perfect', 'perfect']];
+const lbUnit = (m, v) => (m === 'week' ? `${v} pts` : m === 'streak' ? `${v} day${v === 1 ? '' : 's'}` : `${v} perfect`);
+function boardWin() {
+  const body = h('div', { class: 'hist lb', 'aria-live': 'polite' });
+  const tabs = h('div', { class: 'vstabs', role: 'tablist', 'aria-label': 'Leaderboard' });
+  const mets = h('div', { class: 'lbmet', role: 'group', 'aria-label': 'Ranked by' });
+  const chip = (list, key, set) => list.map(([k, l]) => { const b = btn(l, () => { LB[key] = k; draw(); }); b.classList.toggle('on', LB[key] === k); b.setAttribute('aria-pressed', String(LB[key] === k)); return b; });
+  const row = (i, n, v, me) => h('div', { class: me ? 'me' : '', text: `${String(i + 1).padStart(2)}. ${String(n).padEnd(16).slice(0, 16)} ${v}` });
+  const fids = () => Object.keys(store.vs || {}).filter((id) => /^[a-z2-9]{10}$/.test(id));
+  function offlineFriends() {
+    const fs = Object.entries(store.vs || {}).sort((a, b) => (b[1].me || 0) - (a[1].me || 0));
+    if (!fs.length) return [h('div', { class: 'muted', text: 'no friends yet. add one in versus and they show up here.' }), btn('versus · friends', null, { href: '#/versus/friends' })];
+    return [h('div', { class: 'acc', text: 'head to head on this device (rounds won)' }), ...fs.map(([id, f], i) => row(i, f.n || 'friend', `you ${f.me || 0} · them ${f.them || 0}`, false))];
+  }
+  function draw() {
+    tabs.replaceChildren(...chip(LB_SCOPES, 'scope'));
+    mets.replaceChildren(h('span', { class: 'muted small', text: 'ranked by ' }), ...chip(LB_METRICS, 'metric'));
+    if (API_OFF) {
+      body.replaceChildren(...(LB.scope === 'friends' ? offlineFriends() : [h('div', { class: 'muted', text: `the ${LB.scope === 'country' ? 'national' : 'global'} board switches on when the codel server goes live. your streak is counted on this device.` })]));
+      return;
+    }
+    body.replaceChildren(h('div', { class: 'loading', text: 'loading' }));
+    const want = `${LB.scope}/${LB.metric}`;
+    api(`board?scope=${LB.scope}&metric=${LB.metric}&player=${store.player}${LB.scope === 'friends' ? `&fids=${fids().join(',')}` : ''}`).then((L) => {
+      if (`${LB.scope}/${LB.metric}` !== want) return; // a newer tab was picked
+      if (!L || L.error) return body.replaceChildren(...(LB.scope === 'friends' ? offlineFriends() : [h('div', { class: 'muted', text: 'leaderboard unavailable right now. try again in a minute.' })]));
+      const head = LB.scope === 'country' ? (L.cc ? `national · ${L.cc}` : 'national') : LB.scope === 'friends' ? 'you and your friends' : 'everyone';
+      const sub = LB.metric === 'week' ? 'points since monday · best % per puzzle' : LB.metric === 'streak' ? 'daily streaks still alive' : 'most 100% pictures, all time';
+      const rows = L.rows || [];
+      body.replaceChildren(
+        h('div', { class: 'acc', text: head }), h('div', { class: 'muted small', text: sub }),
+        ...(rows.length ? rows.map((r, i) => row(i, r.nick, lbUnit(LB.metric, r.v), r.me))
+          : [h('div', { class: 'muted', text: L.note || (LB.scope === 'friends' ? (fids().length ? 'no scores from your friends yet this week.' : 'add friends in versus to race them here.') : 'nobody yet. play today and take first place.') })]),
+        h('div', { class: 'acc2', text: L.you ? `you: #${L.you.rank} · ${lbUnit(LB.metric, L.you.v)}${store.nick ? '' : ' · set a name to appear'}` : `you: not on this board yet${store.nick ? '' : '. set a leaderboard name below and finish a puzzle'}` }),
+        LB.scope === 'friends' ? btn('add friends', null, { href: '#/versus/friends' }) : '');
+    });
+  }
+  draw();
+  return win('LEADERBOARDS', [tabs, mets, body], { cls: 'scroll', right: API_OFF ? 'offline' : 'live' });
 }
 
 /* ---------- zen: an ASCII art studio for the background. make it, save it, set it as wallpaper ---------- */
@@ -1868,7 +1940,7 @@ doors    ${String(doors).padStart(2)}/25     versus   ${String((store.vsHist || 
         return b;
       }), all.length > mine.length ? h('a', { class: 'more', href: '#/shop', text: `+${all.length - mine.length} more` }) : ''));
   })), { right: 'tap to use' });
-  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.size} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), h('div', { class: 'pcol' }, devicesWin(), badges)));
+  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.size} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), h('div', { class: 'pcol' }, accountWin(), devicesWin(), badges)));
 }
 
 /* ---------- devices: move a profile between devices with a short code (online) or a link / file (anywhere) ---------- */
@@ -1953,6 +2025,80 @@ items    ${String(Object.keys(b.owned || {}).length).padStart(4)}` }),
     h('p', { text: same ? 'this is the profile already on this device: merging just tops it up.' : 'merge it into this device: best scores win, items and friends join up, and this device takes that profile\'s name and ids. studio code already here stays as it is.' }),
     h('div', { class: 'row' }, btn('merge into this device', () => { mergeProfile(inc); toast(`welcome back${store.nick ? `, ${store.nick}` : ''}`); location.hash = '#/profile'; }, { primary: true }), btn('cancel', null, { href: '#/profile' })),
   ], { cls: 'solid hot', right: 'devices' })));
+}
+/* ---------- account: a unique name + a secret phrase you type once on each device. that's you, anywhere ---------- */
+const SECRET_WORDS = 'frost pixel candle comet ember holly maple orbit tinsel cocoa sleigh glacier lantern meteor nebula quartz raven sprout thimble velvet walnut yonder zephyr acorn breeze cobalt dynamo falcon garnet harbor island jasper koala lemon mango nova otter pepper quill river saffron tundra umbra violet willow xylo yeti zinc amber bramble cedar delta echo fable gizmo hazel ivory juniper kettle lotus marble'.split(' ');
+const suggestSecret = () => { const r = crypto.getRandomValues(new Uint32Array(4)); return `${SECRET_WORDS[r[0] % 64]}-${SECRET_WORDS[r[1] % 64]}-${SECRET_WORDS[r[2] % 64]}-${10 + (r[3] % 90)}`; };
+let acctLast = '';
+async function acctPush(force) {
+  if (!store.account || API_OFF) return;
+  const { vsSyncedAt, vsSrvUnread, ...keep } = store, sig = JSON.stringify(keep).length + ':' + (keep.progress ? Object.keys(keep.progress).length : 0) + ':' + JSON.stringify(keep.owned || {}).length + ':' + JSON.stringify(keep.vs || {}).length;
+  if (!force && sig === acctLast) return;
+  const r = await api('account', { op: 'push', player: store.player, blob: await packProfile() });
+  if (r && r.ok) { acctLast = sig; store.accountAt = Date.now(); save(); }
+  else if (r && r.error === 'not signed in') { delete store.account; save(); }
+  return r;
+}
+setInterval(() => acctPush(), 90e3);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') acctPush(); });
+function accountWin() {
+  const out = h('div', { class: 'syncout', 'aria-live': 'polite' });
+  if (API_OFF) return win('YOU, ANYWHERE', [h('p', { class: 'small', text: 'soon: pick a name and a secret phrase, type them once on any device, and it is you. this switches on with the codel server. until then, move your profile with a transfer link below.' })], { right: 'soon' });
+  if (store.account) {
+    const old = h('input', { class: 'zin', type: 'password', maxlength: 64, placeholder: 'current secret', 'aria-label': 'Current secret phrase', autocomplete: 'current-password' });
+    const nw = h('input', { class: 'zin', type: 'text', maxlength: 64, placeholder: 'new secret phrase', 'aria-label': 'New secret phrase', autocomplete: 'new-password', spellcheck: 'false' });
+    const change = h('div', { class: 'hidden' }, h('div', { class: 'zrow' }, old), h('div', { class: 'zrow' }, nw, btn('suggest', () => { nw.value = suggestSecret(); })), btn('save new secret', async () => {
+      const r = await api('account', { op: 'secret', player: store.player, old: old.value, secret: nw.value });
+      if (!r || r.error) return toast(r ? r.error : 'offline: try again');
+      old.value = nw.value = ''; change.classList.add('hidden'); toast('secret changed. use the new one next time');
+    }));
+    return win('YOU, ANYWHERE', [
+      h('p', {}, 'signed in as ', h('b', { class: 'acc3', text: store.account }), '.'),
+      h('p', { class: 'small muted', text: `on another device: profile > you, anywhere > sign in, with your name and secret phrase. your scores, items and friends follow you. backed up ${store.accountAt ? (ago(store.accountAt) === 'now' ? 'just now' : `${ago(store.accountAt)} ago`) : 'soon'}.` }),
+      h('div', { class: 'row' }, btn('back up now', async () => { const r = await acctPush(true); toast(r && r.ok ? 'backed up' : 'could not back up right now'); }), btn('change secret', () => change.classList.toggle('hidden'))),
+      change, out,
+    ], { right: 'signed in' });
+  }
+  const name = h('input', { class: 'zin', maxlength: 16, value: store.nick || '', placeholder: 'name', 'aria-label': 'Name', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'off' });
+  const secret = h('input', { class: 'zin', maxlength: 64, placeholder: 'secret phrase (8+ characters)', 'aria-label': 'Secret phrase', autocomplete: 'new-password', spellcheck: 'false', autocapitalize: 'off' });
+  let mode = 'new';
+  const go = async () => {
+    const n = name.value.trim(), sec = secret.value;
+    if (!/^[A-Za-z0-9_-]{3,16}$/.test(n)) return toast('names are 3 to 16 letters, numbers, _ or -');
+    if (sec.trim().length < 8) return toast('your secret phrase needs at least 8 characters');
+    out.replaceChildren(h('p', { class: 'loading small', text: mode === 'new' ? 'saving your name' : 'signing in' }));
+    if (mode === 'new') {
+      const r = await api('account', { op: 'claim', player: store.player, fid: store.fid, name: n, secret: sec, blob: await packProfile() });
+      if (!r || r.error) return out.replaceChildren(h('p', { class: 'bad small', text: r ? r.error : 'offline: try again in a moment' }));
+      store.account = r.name; store.nick = r.name; store.accountAt = Date.now(); save();
+      toast(`you are ${r.name}, everywhere`); return route();
+    }
+    const r = await api('account', { op: 'login', name: n, secret: sec });
+    if (!r || r.error) return out.replaceChildren(h('p', { class: 'bad small', text: r ? r.error : 'offline: try again in a moment' }));
+    const inc = r.blob ? await unpackProfile(r.blob) : null;
+    if (inc) mergeProfile(inc);
+    store.player = r.player; store.fid = r.fid; store.nick = r.name; store.account = r.name; store.accountAt = Date.now(); save();
+    toast(`welcome back, ${r.name}`); route();
+  };
+  const tabs = h('div', { class: 'vstabs' });
+  const intro = h('p', { class: 'small' });
+  const goBtn = btn('', go, { primary: true });
+  const draw = () => {
+    tabs.replaceChildren(...[['new', 'make it yours'], ['in', 'sign in']].map(([k, l]) => { const b = btn(l, () => { mode = k; draw(); }); b.classList.toggle('on', mode === k); return b; }));
+    intro.textContent = mode === 'new' ? 'pick a name nobody has and a secret phrase only you know. type them once on any device and it is you: scores, items, friends. no email.' : 'played before on another device? type your name and secret phrase. what is on this device joins up with it (best scores win).';
+    secret.type = mode === 'new' ? 'text' : 'password';
+    secret.autocomplete = mode === 'new' ? 'new-password' : 'current-password';
+    goBtn.querySelector('.bl').textContent = mode === 'new' ? 'save my name' : 'sign in';
+    sug.classList.toggle('hidden', mode !== 'new');
+  };
+  const sug = btn('suggest one', () => { secret.value = suggestSecret(); });
+  draw();
+  return win('YOU, ANYWHERE', [tabs, intro,
+    h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'name' }), name),
+    h('div', { class: 'zrow' }, h('span', { class: 'zlab', text: 'secret' }), secret, sug),
+    h('div', { class: 'row' }, goBtn),
+    h('p', { class: 'muted small', text: 'write your secret down. we only keep a scrambled copy, so nobody (not even us) can read it, and it cannot be recovered.' }),
+    out], { right: 'name + secret' });
 }
 function devicesWin() {
   const out = h('div', { class: 'syncout' });
@@ -2101,6 +2247,7 @@ async function vsSync() {
       href = `#/c/${pz.id}/${pct}/${runs}/${from.n || 'friend'}`;
     } else if (it.kind === 'pic' && typeof bd.link === 'string' && /^[A-Za-z0-9_-]{20,6000}$/.test(bd.link)) { text = `sent you a picture: open it to play`; href = `#/vs/p/${bd.link}`; }
     else if (it.kind === 'nudge') { text = 'nudged you: your move in versus'; href = '#/versus/friends'; }
+    else if (it.kind === 'comment' && Number.isInteger(+bd.art)) { from.n = cleanVsNick(bd.nick) || 'someone'; text = `commented on "${String(bd.title || 'your picture').slice(0, 40)}": ${String(bd.text || '').slice(0, 80)}`; href = `#/art/${+bd.art}`; }
     else continue;
     inboxAdd({ key: `srv-${it.id}`, kind: it.kind, from, text, href, read: !!it.read });
   }
