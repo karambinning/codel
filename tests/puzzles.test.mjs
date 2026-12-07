@@ -5,13 +5,13 @@ import { renderRef, score, countChars } from '../public/js/engine.js';
 
 // Same globals the in-browser runner gives player code (public/js/runner.js).
 const MATH = ['abs', 'min', 'max', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'atan2', 'hypot', 'sign', 'pow', 'random', 'PI'];
-function runLikePlayer(code, W, H) {
+function runLikePlayer(code, W, H, t = 0) {
   const grid = Array.from({ length: H }, () => Array(W).fill(' '));
   const noop = () => {};
   const names = ['W', 'H', 'put', 'get', 'text', 'fill', 'print', 'log', ...MATH, 'self', 'globalThis'];
   const vals = [W, H, noop, noop, noop, noop, noop, noop, ...MATH.map((m) => Math[m]), undefined, undefined];
   const draw = new Function(...names, `"use strict";\n${code}\n;return typeof draw === "function" ? draw : null;`)(...vals);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = draw(x, y); grid[y][x] = v == null ? ' ' : String(v)[0]; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = draw(x, y, t); grid[y][x] = v == null ? ' ' : String(v)[0]; }
   return grid.map((r) => r.join(''));
 }
 
@@ -25,8 +25,10 @@ test('every reference solution runs in the player runtime, scores 100 and fits i
     const key = p.title + p.palette + (p.v || '');
     if (seen.has(key)) continue;
     seen.add(key);
-    const out = runLikePlayer(p.src, p.w, p.h);
-    assert.equal(score(renderRef(p), out), 100, `${id} ${p.title}: reference does not reproduce the target`);
+    for (let f = 0; f < (p.frames || 1); f++) {
+      const out = runLikePlayer(p.src, p.w, p.h, p.frames ? f / p.frames : 0);
+      assert.equal(score(renderRef(p, f), out), 100, `${id} ${p.title} frame ${f}: reference does not reproduce the target`);
+    }
     if (p.budget) assert.ok(countChars(p.src) <= p.budget, `${p.title}: ${countChars(p.src)} chars is over the ${p.budget} budget`);
   }
   for (const tier of ['medium', 'hard']) assert.equal(STANDARD[tier].length >= 12, true);

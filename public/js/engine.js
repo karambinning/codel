@@ -13,15 +13,32 @@ export function normChar(c) {
   return code >= 32 && code <= 126 ? c[0] : '?';
 }
 
-/** Render a puzzle's reference draw(x, y, W, H) into an array of strings. */
-export function renderRef(p) {
-  const rows = [];
+/** Frames in an animated puzzle (mega). t runs 0, 1/F, ... (F-1)/F, so the loop is seamless. */
+export const FRAMES = 8;
+export const frameT = (f, n) => (n > 1 ? f / n : 0);
+/** Render a puzzle's reference draw(x, y, W, H, t) into an array of strings (frame f of an animated one). */
+export function renderRef(p, f = 0) {
+  const rows = [], t = frameT(f, p.frames || 1);
   for (let y = 0; y < p.h; y++) {
     let row = '';
-    for (let x = 0; x < p.w; x++) row += normChar(p.draw(x, y, p.w, p.h));
+    for (let x = 0; x < p.w; x++) row += normChar(p.draw(x, y, p.w, p.h, t));
     rows.push(row);
   }
   return rows;
+}
+/** Every frame of a puzzle: one for a still, p.frames for an animated one. */
+export function renderFrames(p) {
+  return Array.from({ length: p.frames || 1 }, (_, f) => renderRef(p, f));
+}
+/** Check a list of frames: exactly n grids, each well-formed. */
+export function validFrames(frames, w, h, n) {
+  return Array.isArray(frames) && frames.length === n && frames.every((g) => validGrid(g, w, h));
+}
+/** Score an animation: the average over its frames. 100 only when every frame is exact. */
+export function scoreFrames(targets, outs) {
+  const per = targets.map((t, i) => score(t, outs && outs[i]));
+  if (per.every((v) => v === 100)) return 100;
+  return Math.min(99, Math.floor(per.reduce((a, b) => a + b, 0) / per.length));
 }
 
 /** Check that an output grid is well-formed for a given size. */

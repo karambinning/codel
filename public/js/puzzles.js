@@ -995,11 +995,11 @@ function SPONGE(V) {
 function RINGS(V) {
   const C = (RINGS.c = RINGS.c || {}), key = '' + V;
   if (C[key]) return C[key];
-  const e = .28 + V[0] * .2, ro = V[1] * .6 - .3, N = [-sin(ro) * cos(e), cos(ro) * cos(e), sin(e)], la = V[1] * 2 - 1, L0 = [la, .35, -.6], ll = hypot(...L0), L = L0.map((c) => c / ll);
+  const e = .28 + V[0] * .2, ro = V[1] * .6 - .3, N = [-sin(ro) * cos(e), cos(ro) * cos(e), sin(e)], la = V[1] * 2 - 1 + .6 * sin((V[3] || 0) * 2 * PI), L0 = [la, .35, -.6], ll = hypot(...L0), L = L0.map((c) => c / ll);
   const dens = (r) => r < 1.45 || r > 2.2 ? 0 : (abs(r - 1.85) < .06 ? .1 : 1) * (.55 + .45 * sin(r * 37) * sin(r * 11));
   const ring = (o, d) => { const dn = d[0] * N[0] + d[1] * N[1] + d[2] * N[2], t = -(o[0] * N[0] + o[1] * N[1] + o[2] * N[2]) / dn; return t > 0 ? [t, hypot(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t)] : [-1, 0]; };
   const ball = (o, d, c, r) => { const p = [o[0] - c[0], o[1] - c[1], o[2] - c[2]], b = p[0] * d[0] + p[1] * d[1] + p[2] * d[2], q = b * b - p[0] * p[0] - p[1] * p[1] - p[2] * p[2] + r * r; return q > 0 && -b - sqrt(q) > 0 ? -b - sqrt(q) : -1; };
-  const M = [V[2] < .5 ? -2.7 : 2.7, 1.5 - V[2], -1.5], E = [0, 0, -4.5], B = [];
+  const ph = (V[3] || 0) * 2 * PI + V[2] * 6, M = [2.3 * cos(ph), 1.45 - V[2] * .5, 1.2 * sin(ph)], E = [0, 0, -4.5], B = [];
   for (let y = 0; y < 32; y++) {
     let row = '';
     for (let x = 0; x < 80; x++) {
@@ -1007,12 +1007,12 @@ function RINGS(V) {
       const ts = ball(E, d, [0, 0, 0], 1), [tr, rr] = ring(E, d), tm = ball(E, d, M, .28);
       let v = (x * 17 + y * 31) % 53 ? 0 : (x * 7 + y) % 3 ? .1 : .6;
       if (tm > 0) { const n = [E[0] + d[0] * tm - M[0], E[1] + d[1] * tm - M[1], E[2] + d[2] * tm - M[2]].map((c) => c / .28); v = .05 + .8 * max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]); }
-      if (ts > 0) {
+      if (ts > 0 && (tm < 0 || ts < tm)) {
         const p = [d[0] * ts, d[1] * ts, E[2] + d[2] * ts], lat = p[0] * N[0] + p[1] * N[1] + p[2] * N[2], [tq, rq] = ring(p, L);
         const band = .75 + .25 * sin(lat * 14 + sin(lat * 31) * .6), shd = tq > 0 ? 1 - .8 * dens(rq) : 1;
         v = (.06 + 1.05 * max(0, p[0] * L[0] + p[1] * L[1] + p[2] * L[2]) * shd) * band;
       }
-      if (tr > 0 && dens(rr) > 0 && (ts < 0 || tr < ts)) {
+      if (tr > 0 && dens(rr) > 0 && (ts < 0 || tr < ts) && (tm < 0 || tr < tm)) {
         const q = [d[0] * tr, d[1] * tr, E[2] + d[2] * tr], lit = ball(q, L, [0, 0, 0], 1) > 0 ? .08 : 1;
         v = dens(rr) * (.15 + .45 * lit) * (.6 + .4 * abs(L[0] * N[0] + L[1] * N[1] + L[2] * N[2]));
       }
@@ -1068,10 +1068,10 @@ function HALL(V) {
   const sdf = (x, y, z) => {
     const ax = abs(x) - 2.4, mz = ((z % 3) + 4.5) % 3 - 1.5, a = atan2(mz, ax), r = hypot(ax, mz);
     const col = max(r - .36 - .012 * cos(a * 8), y - 3.6, -y), cap = max(abs(ax) - .5, abs(mz) - .5, abs(y - 3.75) - .15), base = max(abs(ax) - .45, abs(mz) - .45, y - .22);
-    const beam = max(abs(ax) - .45, abs(y - 4.15) - .25, -z - 3);
+    const beam = max(abs(ax) - .45, abs(y - 4.15) - .25, -z - 3 + 3 * (V[3] || 0));
     return min(y, col, cap, base, beam);
   };
-  return RAY('hall' + V, 80, 32, [(V[1] - .5) * .8, 1.8, -4], [(V[1] - .5) * .8, 2.1, 10], 1.2, sdf, (p, n, d, t) => {
+  return RAY('hall' + V, 80, 32, [(V[1] - .5) * .8, 1.8, -4 + 3 * (V[3] || 0)], [(V[1] - .5) * .8, 2.1, 10 + 3 * (V[3] || 0)], 1.2, sdf, (p, n, d, t) => {
     const sh = SOFT(sdf, p, L, 12), dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * sh;
     const k = p[1] < .01 && n[1] > .9 ? ((p[0] + 9) % 1.5 < .1 || (p[2] + 9) % 1.5 < .15 ? .3 : .6) : 1;
     return (.1 + .85 * dif) * k * Math.exp(-t * .04);
@@ -1118,16 +1118,18 @@ function SNOWMAN(V) {
   }, (d, x, y) => ((x * 7 + y * 17) % 29 == 0 ? .1 : 0));
 }
 
+// Mega is animated: draw(x, y, t) is asked for 8 frames, t = 0, 1/8 ... 7/8, and the loop is seamless.
+const MEGA_FRAMES = 8;
 const MEGA = [
-  { title: 'Still Life', w: 80, h: 32, lib: [RAMP, RAY, SOFT, STILL], desc: 'ray-marched sphere, torus and box with soft shadows and ambient occlusion', draw: (x, y, W, H, P, V) => STILL(V)[y][x] },
-  { title: 'Donut Mirror', w: 80, h: 32, lib: [RAMP, RAY, SOFT, MIRROR], desc: 'the donut, grown up: a spinning torus over a polished floor that reflects it', draw: (x, y, W, H, P, V) => MIRROR(V)[y][x] },
-  { title: 'Menger Sponge', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SPONGE], desc: 'a fractal cube with crosses cut through it twice over, ray-marched and lit', draw: (x, y, W, H, P, V) => SPONGE(V)[y][x] },
-  { title: 'Ringed Giant', w: 80, h: 32, lib: [RAMP, RINGS], desc: 'a gas giant with banded clouds, rings and their shadows, a moon and stars', draw: (x, y, W, H, P, V) => RINGS(V)[y][x] },
-  { title: 'Three Spheres', w: 80, h: 32, lib: [RAMP, SPHERES], desc: 'a classic ray tracer: a mirror ball, hard shadows and reflections of reflections', draw: (x, y, W, H, P, V) => SPHERES(V)[y][x] },
-  { title: 'Colonnade', w: 80, h: 32, lib: [RAMP, RAY, SOFT, HALL], desc: 'fluted columns marching into fog, their soft shadows raking the tiles', draw: (x, y, W, H, P, V) => HALL(V)[y][x] },
-  { title: 'Julia Bloom', w: 80, h: 32, lib: [RAMP, JULIA], desc: 'a Julia set in full bloom, 200 iterations of smooth escape-time shading', draw: (x, y, W, H, P, V) => JULIA(V)[y][x] },
-  { title: 'Snowman', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SNOWMAN], desc: 'a ray-marched snowman: coal eyes, carrot nose, top hat, soft shadows on the snow', draw: (x, y, W, H, P, V) => SNOWMAN(V)[y][x] },
-];
+  { title: 'Still Life', w: 80, h: 32, lib: [RAMP, RAY, SOFT, STILL], desc: 'ray-marched sphere, spinning torus and box with soft shadows and ambient occlusion', draw: (x, y, W, H, P, V, t) => STILL([V[0], V[1] + t, V[2]])[y][x] },
+  { title: 'Donut Mirror', w: 80, h: 32, lib: [RAMP, RAY, SOFT, MIRROR], desc: 'the donut, grown up: a torus turning over a polished floor that reflects it', draw: (x, y, W, H, P, V, t) => MIRROR([V[0], V[1] + t, V[2]])[y][x] },
+  { title: 'Menger Sponge', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SPONGE], desc: 'a fractal cube with crosses cut through it twice over, turning once round, ray-marched and lit', draw: (x, y, W, H, P, V, t) => SPONGE([V[0] + t * 2 * PI / .4, V[1], V[2]])[y][x] },
+  { title: 'Ringed Giant', w: 80, h: 32, lib: [RAMP, RINGS], desc: 'a gas giant with banded clouds, rings and their shadows, and a moon on its orbit', draw: (x, y, W, H, P, V, t) => RINGS([V[0], V[1], V[2], t])[y][x] },
+  { title: 'Three Spheres', w: 80, h: 32, lib: [RAMP, SPHERES], desc: 'a classic ray tracer: a drifting mirror ball, a swinging light, reflections of reflections', draw: (x, y, W, H, P, V, t) => SPHERES([V[0] + .3 * sin(t * 2 * PI), V[1], V[2] + .1 * cos(t * 2 * PI)])[y][x] },
+  { title: 'Colonnade', w: 80, h: 32, lib: [RAMP, RAY, SOFT, HALL], desc: 'walking between fluted columns into fog, their soft shadows raking the tiles', draw: (x, y, W, H, P, V, t) => HALL([V[0], V[1], V[2], t])[y][x] },
+  { title: 'Julia Bloom', w: 80, h: 32, lib: [RAMP, JULIA], desc: 'a Julia set turning and breathing, 200 iterations of smooth escape-time shading', draw: (x, y, W, H, P, V, t) => JULIA([V[0] + .05 * sin(t * 2 * PI), V[1] + t, V[2]])[y][x] },
+  { title: 'Snowman', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SNOWMAN], desc: 'a ray-marched snowman turning in a swinging light: coal eyes, carrot nose, top hat, soft shadows', draw: (x, y, W, H, P, V, t) => SNOWMAN([V[0] + .12 * sin(t * 2 * PI), V[1] + .25 * cos(t * 2 * PI), V[2]])[y][x] },
+].map((m) => ({ ...m, frames: MEGA_FRAMES }));
 
 
 export const STANDARD = { easy: EASY, medium: MEDIUM, hard: HARD, mega: MEGA };
@@ -1139,7 +1141,8 @@ export const budgetFor = (item, tier) => (item.budget !== undefined ? item.budge
 
 /** A runnable reference solution: helper functions, the palette if used, then draw. */
 function refSrc(draw, lib = [], pal, v) {
-  const src = draw.toString(), usesP = /^\(x, y, W, H, P\)/.test(src), usesV = /^\(x, y, W, H, P, V\)/.test(src), d = src.replace(/^\(x, y[^)]*\) =>/, '(x, y) =>');
+  const src = draw.toString(), usesP = /^\(x, y, W, H, P\)/.test(src), usesV = /^\(x, y, W, H, P, V[,)]/.test(src), usesT = /^\(x, y, W, H, P, V, t\)/.test(src);
+  const d = src.replace(/^\(x, y[^)]*\) =>/, usesT ? '(x, y, t) =>' : '(x, y) =>');
   return [...lib.map(String), (pal && usesP ? `const P = '${pal}';\n` : '') + (usesV ? `const V = [${v.join(', ')}]; // today's numbers\n` : '') + `const draw = ${d};`].join('\n\n');
 }
 
@@ -1264,7 +1267,8 @@ export function getPuzzle(id) {
       id, kind: 'daily', tier: s.tier, title: s.title, hint: '', w: s.w, h: s.h, date: m[1], festive: false,
       desc: s.desc || { easy: 'one rule · one character', medium: 'a picture in slope characters', hard: 'ascii art', mega: 'the boss picture: no budget, no mercy' }[s.tier],
       label: `${m[1]} · ${s.tier}`, palette: s.palette,
-      draw: (x, y, W, H) => s.draw(x, y, W, H, s.palette, s.v), src: refSrc(s.draw, s.lib, s.palette, s.v), v: s.v, budget: budgetFor(s, s.tier),
+      draw: (x, y, W, H, t) => s.draw(x, y, W, H, s.palette, s.v, t || 0), src: refSrc(s.draw, s.lib, s.palette, s.v), v: s.v, budget: budgetFor(s, s.tier),
+      frames: s.frames || 0,
     };
   }
   return null;

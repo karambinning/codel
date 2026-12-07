@@ -13,7 +13,7 @@ for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importS
 const MATH = ['abs', 'min', 'max', 'floor', 'ceil', 'round', 'sqrt', 'sin', 'cos', 'tan', 'atan2', 'hypot', 'sign', 'pow', 'random', 'PI'];
 
 self.onmessage = (e) => {
-  const { code, W, H } = e.data;
+  const { code, W, H } = e.data, frames = Math.max(1, Math.min(16, Math.floor(e.data.frames) || 1));
   const grid = Array.from({ length: H }, () => Array(W).fill(' '));
   const logs = [];
   let cursor = 0;
@@ -38,13 +38,18 @@ self.onmessage = (e) => {
   try {
     const fn = new Function(...names, `"use strict";\n${code}\n;return typeof draw === "function" ? draw : null;`);
     const draw = fn(...values);
-    if (draw) {
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const v = draw(x, y);
+    // an animated puzzle asks draw(x, y, t) once per frame, t = 0, 1/F, ... ; anything put() at the top level shows in every frame
+    const base = grid.map((r) => r.slice()), out = [];
+    for (let f = 0; f < frames; f++) {
+      const t = frames > 1 ? f / frames : 0;
+      if (f) base.forEach((r, y) => { grid[y] = r.slice(); });
+      if (draw) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const v = draw(x, y, t);
         if (v !== undefined) grid[y][x] = ch(v);
       }
+      out.push(grid.map((r) => r.join('')));
     }
-    send({ ok: true, rows: grid.map((r) => r.join('')), logs });
+    send({ ok: true, rows: out[0], frames: frames > 1 ? out : undefined, logs });
   } catch (err) {
     send({ ok: false, error: String((err && err.message) || err).slice(0, 300), rows: grid.map((r) => r.join('')), logs });
   }

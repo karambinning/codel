@@ -2,7 +2,7 @@
 // Every score is recomputed on the server from the submitted output; client scores are ignored.
 
 import { getPuzzle } from '../public/js/puzzles.js';
-import { renderRef, score, validGrid, countChars, MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE } from '../public/js/engine.js';
+import { renderRef, renderFrames, score, scoreFrames, validGrid, validFrames, countChars, MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE } from '../public/js/engine.js';
 import { cleanText, isClean } from './moderation.js';
 import { weekKey, prevWeek, themeFor } from '../public/js/weekly.js';
 import { versus, sync } from './versus.js';
@@ -12,10 +12,15 @@ const PLAYER_RE = /^[a-f0-9]{32}$/;
 const NICK_RE = /^[A-Za-z0-9_\-]{2,16}$/;
 const targets = new Map();
 
-function target(p) {
-  if (!targets.has(p.id)) targets.set(p.id, renderRef(p));
+/** Every frame of a puzzle's target (one for a still). Kept for the busiest puzzles only, so memory stays flat. */
+function targetFrames(p) {
+  if (!targets.has(p.id)) {
+    if (targets.size >= 48) targets.delete(targets.keys().next().value);
+    targets.set(p.id, renderFrames(p));
+  }
   return targets.get(p.id);
 }
+const target = (p) => targetFrames(p)[0];
 
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), {
@@ -168,7 +173,8 @@ async function route(req, env, url) {
     if (!p) return bad('unknown puzzle');
     if (p.date > latestDate()) return bad('puzzle not open yet', 403);
     if (!PLAYER_RE.test(b.player || '')) return bad('bad player');
-    if (!validGrid(b.output, p.w, p.h)) return bad('bad output');
+    const frames = p.frames || 1;
+    if (frames > 1 ? !validFrames(b.output, p.w, p.h, frames) : !validGrid(b.output, p.w, p.h)) return bad('bad output');
     const runs = Math.floor(+b.runs);
     if (!(runs >= 1 && runs <= MAX_RUNS)) return bad('bad runs');
     const code = String(b.code || '').slice(0, MAX_CODE);
@@ -179,7 +185,7 @@ async function route(req, env, url) {
     const ipk = await hashIp(req, env);
     if (!(await limit(db, `res:${ipk}`, 120, 3600))) return bad('slow down', 429);
 
-    const pct = score(target(p), b.output); // server-side truth
+    const pct = frames > 1 ? scoreFrames(targetFrames(p), b.output) : score(target(p), b.output); // server-side truth
     const ins = await db.prepare(
       'INSERT OR IGNORE INTO results (puzzle, player, pct, runs, chars, nick, created) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).bind(p.id, b.player, pct, runs, pct === 100 ? chars : 0, nick, Date.now()).run();

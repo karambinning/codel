@@ -1,17 +1,17 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207k';
-import { startPlasma, compileFormula } from './bg.js?v=20261207k';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207k';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207k';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207k';
-import { NEWS } from './news.js?v=20261207k';
-import { FEATURED, featuredById } from './featured.js?v=20261207k';
-import { music } from './music.js?v=20261207k';
-import { weekKey, themeFor } from './weekly.js?v=20261207k';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207k';
-import { ERAS, HITS } from './history.js?v=20261207k';
-import { encodeWall, decodeWall } from './wall.js?v=20261207k';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207k';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207l';
+import { startPlasma, compileFormula } from './bg.js?v=20261207l';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207l';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207l';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207l';
+import { NEWS } from './news.js?v=20261207l';
+import { FEATURED, featuredById } from './featured.js?v=20261207l';
+import { music } from './music.js?v=20261207l';
+import { weekKey, themeFor } from './weekly.js?v=20261207l';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207l';
+import { ERAS, HITS } from './history.js?v=20261207l';
+import { encodeWall, decodeWall } from './wall.js?v=20261207l';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207l';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -54,15 +54,16 @@ async function api(path, data) {
 }
 
 /* ---------- sandboxed runner ---------- */
-function runCode(code, W, H) {
+function runCode(code, W, H, frames = 1) {
+  const limit = frames > 1 ? 6000 : 1500; // an animated (mega) puzzle draws every frame, so it gets longer
   return new Promise((resolve) => {
     const t0 = performance.now();
     let w;
     try { w = new Worker('js/runner.js'); } catch (e) { return resolve({ ok: false, error: 'could not start sandbox', rows: [], logs: [] }); }
-    const kill = setTimeout(() => { w.terminate(); resolve({ ok: false, error: 'timed out after 1.5s (infinite loop?)', rows: Array(H).fill(' '.repeat(W)), logs: [], ms: 1500 }); }, 1500);
+    const kill = setTimeout(() => { w.terminate(); resolve({ ok: false, error: `timed out after ${limit / 1000}s (infinite loop?)`, rows: Array(H).fill(' '.repeat(W)), logs: [], ms: limit }); }, limit);
     w.onmessage = (e) => { clearTimeout(kill); w.terminate(); resolve({ ...e.data, ms: Math.round(performance.now() - t0) }); };
     w.onerror = (e) => { e.preventDefault(); clearTimeout(kill); w.terminate(); resolve({ ok: false, error: e.message || 'syntax error', rows: Array(H).fill(' '.repeat(W)), logs: [] }); };
-    w.postMessage({ code, W, H });
+    w.postMessage({ code, W, H, frames });
   });
 }
 
@@ -184,6 +185,26 @@ function fitInto(box, grid, w, h, { max = 22, min = 4 } = {}) {
   const ro = new ResizeObserver(fit); ro.observe(box); onCleanup(() => ro.disconnect());
   fit();
   return (g) => { grid = g; box.replaceChildren(g); fit(); };
+}
+
+/**
+ * Loop the frames of an animated picture through a fitInto setter, about 7 frames a second.
+ * With reduced motion it holds still on frame 1; a click or Enter on the box steps a frame either way.
+ * Returns a stop function.
+ */
+function playFrames(set, els, box, ms = 140) {
+  let f = 0, id = 0;
+  set(els[0]);
+  if (els.length < 2) return () => {};
+  const step = () => { f = (f + 1) % els.length; set(els[f]); };
+  if (box) {
+    box.tabIndex = 0; box.title = `animated: ${els.length} frames · click to step`;
+    box.onclick = step; box.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } };
+  }
+  if (!reduceMo()) id = setInterval(() => { if (!document.hidden) step(); }, ms);
+  const stop = () => { clearInterval(id); if (box) { box.onclick = null; box.onkeydown = null; } };
+  onCleanup(stop);
+  return stop;
 }
 
 /* ================================================================== */
@@ -657,7 +678,10 @@ function classicHome() {
     const card = win(mega ? `MEGA · ${p.title}` : `${i + 1}/${ids.length - (ids.length > 3 ? 1 : 0)} ${p.title}`, [art, info], { cls: `daily dlink ${mega ? 'mega' : ''}`, right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier, tag: 'a' });
     card.href = `#/play/${id}`; card.setAttribute('aria-label', `${label} ${p.tier}: ${p.title}`);
     cards.append(card);
-    requestAnimationFrame(() => fitInto(art, gridEl(renderRef(p), { cls: 'target', tint: true }), p.w, p.h, { max: 12 }));
+    requestAnimationFrame(() => {
+      const els = renderFrames(p).map((r) => gridEl(r, { cls: 'target', tint: true }));
+      playFrames(fitInto(art, els[0], p.w, p.h, { max: 12 }), els, null, 180);
+    });
   });
   main.replaceChildren(h('div', { class: homeCls() }, hero, cards));
 }
@@ -754,7 +778,7 @@ function playView(id) {
       win('LOCKED', [h('pre', { class: 'acc3', text: bigText(p.date.slice(5).replace('-', '/')) }), h('p', { text: `This door opens on ${p.date}. No peeking!` }), btn('back to the calendar', null, { href: '#/', primary: true })], { cls: 'solid' })));
     return;
   }
-  const target = renderRef(p);
+  const tFrames = renderFrames(p), target = tFrames[0], anim = tFrames.length > 1;
   const pr = prog(id);
   if (!pr.code) pr.code = starter(p);
   // the no-code draw mode is gone: every picture is made with code. Old saves still load:
@@ -775,11 +799,13 @@ function playView(id) {
 
   // --- target + yours
   const tBox = h('div'), yBox = h('div');
-  const tWin = win('TARGET', tBox, { right: `${p.w}x${p.h}` });
+  const tWin = win('TARGET', tBox, { right: anim ? `${p.w}x${p.h} · ${tFrames.length} frames` : `${p.w}x${p.h}` });
   const yWin = win('YOURS', yBox, { right: '' });
   const blank = Array(p.h).fill(' '.repeat(p.w));
-  const showYours = (rows, marks) => setY(gridEl(rows, { marks }));
-  let setY = null;
+  let setY = null, stopY = () => {}, bestFrames = null;
+  const showYours = (rows, marks) => { stopY(); setY(gridEl(rows, { marks })); };
+  /** An animated run: loop every frame, each coloured by how it matches that frame of the target. */
+  const showYoursAnim = (frames) => { stopY(); stopY = playFrames(setY, frames.map((r, f) => gridEl(r, { marks: diff(tFrames[f], r) })), yBox); };
 
   // --- score: two traffic-light lamps (visual, code)
   const vLamp = lamp('visual accuracy'), cLamp = lamp('code accuracy');
@@ -840,7 +866,8 @@ function playView(id) {
   };
 
   requestAnimationFrame(() => {
-    fitInto(tBox, gridEl(target, { cls: 'target', tint: true }), p.w, p.h);
+    const tEls = tFrames.map((r) => gridEl(r, { cls: 'target', tint: true }));
+    playFrames(fitInto(tBox, tEls[0], p.w, p.h), tEls, anim ? tBox : null);
     setY = fitInto(yBox, gridEl(blank, { tint: true }), p.w, p.h);
     if (pr.bestRows) showYours(pr.bestRows, diff(target, pr.bestRows));
   });
@@ -848,6 +875,7 @@ function playView(id) {
   refresh();
   log(`$ codel open ${id}`, 'you');
   log(finished() ? `already finished: best ${pr.best}%. runs now are practice.` : `${MAX_RUNS} runs. your best run is your score.`);
+  if (anim) log(`this one moves: draw(x, y, t) runs for ${tFrames.length} frames, t = 0, ${1 / tFrames.length} ... ${(tFrames.length - 1) / tFrames.length}. your score is the average over every frame.`);
   if (!pr.runs.length && !finished() && matchMedia('(min-width: 761px)').matches) setTimeout(() => { ed.ta.focus(); const i = ed.ta.value.indexOf("return ' '"); if (i > 0) ed.ta.setSelectionRange(i + 7, i + 10); }, 60);
 
   let busy = false;
@@ -858,22 +886,23 @@ function playView(id) {
     if (p.budget && countChars(code) > p.budget) return toast(`over the ${p.budget} char budget: find the pattern (this run was not used)`);
     busy = true; runBtn.disabled = true; setMode('RUN');
     log(`$ node draw.js`, 'you');
-    const r = await runCode(code, p.w, p.h);
+    const r = await runCode(code, p.w, p.h, tFrames.length);
     (r.logs || []).forEach((l) => log(l));
     if (!r.ok) log(`error: ${r.error}`, 'err');
     const rows = (r.rows && r.rows.length === p.h) ? r.rows : blank;
-    const pct = score(target, rows);
+    const frames = anim ? (Array.isArray(r.frames) && r.frames.length === tFrames.length && r.frames.every((g) => g && g.length === p.h) ? r.frames : tFrames.map(() => rows)) : [rows];
+    const pct = anim ? scoreFrames(tFrames, frames) : score(target, rows);
     const practice = finished();
     if (!practice) {
       pr.runs.push(pct);
-      if (pct >= pr.best || !pr.bestRows) { pr.best = Math.max(pr.best, pct); pr.bestRows = rows; pr.bestCode = code; }
+      if (pct >= pr.best || !pr.bestRows) { pr.best = Math.max(pr.best, pct); pr.bestRows = rows; pr.bestCode = code; bestFrames = anim ? frames : null; }
     }
     save();
     // decode the output into the "yours" window, then colour it by match
     const g = gridEl(rows);
     setY(g);
     await decode([...g.querySelectorAll('.gr')], rows, 480);
-    showYours(rows, diff(target, rows));
+    if (anim) showYoursAnim(frames); else showYours(rows, diff(target, rows));
     paintScore(pct, true);
     tierTxt.textContent = tierName(pct, festive);
     const runC = codeScore({ chars: countChars(code), par: parOf(p), runs: practice ? 1 : pr.runs.length, visual: pct });
@@ -893,7 +922,10 @@ function playView(id) {
     log(`submitted: visual ${pr.best}% · code ${codePct(p, pr) ?? '--'}% in ${pr.runs.length} runs`, 'ok');
     pr.stats = null; pr.statsErr = null;
     showResult();
-    const res = await api('result', { puzzle: id, player: store.player, output: pr.bestRows || blank, runs: pr.runs.length, code: pr.bestCode || '', nick: store.nick || '' });
+    // an animated puzzle sends every frame. Frames aren't saved (too big for the device), so re-run the best code if needed
+    let output = pr.bestRows || blank;
+    if (anim) output = bestFrames || ((await runCode(pr.bestCode || '', p.w, p.h, tFrames.length)).frames) || tFrames.map(() => output);
+    const res = await api('result', { puzzle: id, player: store.player, output, runs: pr.runs.length, code: pr.bestCode || '', nick: store.nick || '' });
     if (res && !res.error) { pr.stats = res.stats; pr.statsErr = null; if (res.streak) store.srvStreak = res.streak; }
     else { pr.statsErr = res ? res.error : 'offline'; if (res) log(`server: ${res.error}`, 'err'); }
     save();
