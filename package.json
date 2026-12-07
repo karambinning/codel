@@ -6,6 +6,7 @@
     "dev": "node server.mjs",
     "build": "node scripts/build-sandbox.mjs",
     "test": "node scripts/build-sandbox.mjs && node --test tests/*.test.mjs",
+    "check:fit": "node scripts/check-fit.mjs",
     "db:create": "npx wrangler d1 create codel",
     "db:migrate": "npx wrangler d1 execute codel --remote --file=schema.sql",
     "deploy": "npx wrangler pages deploy public --project-name codel"

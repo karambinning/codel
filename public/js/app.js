@@ -1,18 +1,18 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zc';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zc';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zc';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zc';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zc';
-import { NEWS } from './news.js?v=20261207zc';
-import { FEATURED, featuredById } from './featured.js?v=20261207zc';
-import { music } from './music.js?v=20261207zc';
-import { weekKey, themeFor } from './weekly.js?v=20261207zc';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zc';
-import { ERAS, HITS } from './history.js?v=20261207zc';
-import { TRY } from './tryit.js?v=20261207zc';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zc';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zc';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zd';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zd';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zd';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zd';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zd';
+import { NEWS } from './news.js?v=20261207zd';
+import { FEATURED, featuredById } from './featured.js?v=20261207zd';
+import { music } from './music.js?v=20261207zd';
+import { weekKey, themeFor } from './weekly.js?v=20261207zd';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zd';
+import { ERAS, HITS } from './history.js?v=20261207zd';
+import { TRY } from './tryit.js?v=20261207zd';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zd';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zd';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -1518,9 +1518,11 @@ async function galleryView(sort = 'new') {
   const tabs = h('div', { class: 'row' }, btn('new', () => (location.hash = '#/gallery'), { cls: sort === 'new' ? 'on' : '' }), btn('top 30d', () => (location.hash = '#/gallery/top'), { cls: sort === 'top' ? 'on' : '' }),
     btn(`this week: ${wTheme}`, () => (location.hash = '#/gallery/week'), { cls: sort === 'week' ? 'on' : '' }), btn('make one', null, { href: '#/studio', primary: true }));
   galleryOrder = [];
-  const w = win('GALLERY', list, { cls: 'scroll', right: 'click a piece to play it' });
+  const pg = pageFit(list);
+  const w = win('GALLERY', list, { right: 'click a piece to play it' });
   w.style.flex = '1';
-  main.replaceChildren(h('div', { class: 'page' }, tabs, w));
+  main.replaceChildren(h('div', { class: 'page' }, tabs, w, pg.bar));
+  const fill = (...els) => { list.replaceChildren(...els); pg.reset(); };
   const feat = [h('div', { class: 'ghd', text: '# featured · launch examples coded by the codel team (Claude) · press run to play' }), ...FEATURED.map(artCard)];
   const note = (t) => h('div', { class: 'ghd muted', text: t });
   if (sort === 'week') {
@@ -1529,13 +1531,45 @@ async function galleryView(sort = 'new') {
     const head = [h('div', { class: 'ghd', text: `# weekly challenge · "${wTheme}" · ${wDesc} · make it in the studio, tick "enter this week's challenge", most liked by sunday wins` })];
     const w = ch && !ch.error && ch.last && ch.last.winner;
     if (w) head.push(h('div', { class: 'ghd acc3', text: `# last week's winner · "${ch.last.theme}"` }), artCard(w));
-    if (!res || res.error) return list.replaceChildren(...head, note(API_OFF ? '# entries are switching on: the online gallery opens very soon. the studio works now.' : '# could not load entries right now.'));
-    return list.replaceChildren(...head, ...(res.items.length ? res.items.map(artCard) : [note('# no entries yet this week. be the first!')]));
+    if (!res || res.error) return fill(...head, note(API_OFF ? '# entries are switching on: the online gallery opens very soon. the studio works now.' : '# could not load entries right now.'));
+    return fill(...head, ...(res.items.length ? res.items.map(artCard) : [note('# no entries yet this week. be the first!')]));
   }
   const res = await api(`gallery?sort=${sort}`);
-  if (!res || res.error) { list.replaceChildren(note(API_OFF ? '# community · player uploads are switching on very soon. the studio works now.' : '# community · could not load right now. try again in a moment.'), ...feat); return; }
-  if (!res.items.length) { list.replaceChildren(note('# community · nothing yet. be the first: open the studio and publish something.'), ...feat); return; }
-  list.replaceChildren(h('div', { class: 'ghd', text: '# community' }), ...res.items.map(artCard), ...feat);
+  if (!res || res.error) { fill(note(API_OFF ? '# community · player uploads are switching on very soon. the studio works now.' : '# community · could not load right now. try again in a moment.'), ...feat); return; }
+  if (!res.items.length) { fill(note('# community · nothing yet. be the first: open the studio and publish something.'), ...feat); return; }
+  fill(h('div', { class: 'ghd', text: '# community' }), ...res.items.map(artCard), ...feat);
+}
+/** One screen, no scroll: shows as many children of `list` as fit its box, with < page n/m > to step through the rest
+    (also ← → keys). Call reset() after changing the children. Re-measures when the box changes size. */
+function pageFit(list) {
+  let page = 0, starts = [0];
+  const label = h('span', { class: 'muted small', 'aria-live': 'polite' });
+  const prevB = btn('< prev', () => go(page - 1)), nextB = btn('next >', () => go(page + 1));
+  const bar = h('div', { class: 'row pgbar hidden' }, prevB, label, nextB);
+  const kids = () => [...list.children];
+  function measure() {
+    const box = list.parentElement; if (!box || !box.clientHeight) return;
+    const k = kids(); k.forEach((c) => c.classList.remove('pgoff'));
+    const cs = getComputedStyle(box), H = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    starts = [0];
+    let top = k.length ? k[0].offsetTop : 0;
+    k.forEach((c, i) => { if (i > starts[starts.length - 1] && c.offsetTop + c.offsetHeight - top > H + 1) { starts.push(i); top = c.offsetTop; } });
+    go(Math.min(page, starts.length - 1));
+  }
+  function go(p) {
+    page = Math.max(0, Math.min(starts.length - 1, p));
+    const k = kids(), a = starts[page], b = starts[page + 1] ?? k.length;
+    k.forEach((c, i) => c.classList.toggle('pgoff', i < a || i >= b));
+    label.textContent = `page ${page + 1} / ${starts.length}`;
+    prevB.disabled = page === 0; nextB.disabled = page === starts.length - 1;
+    bar.classList.toggle('hidden', starts.length < 2);
+  }
+  const ro = new ResizeObserver(() => requestAnimationFrame(measure));
+  requestAnimationFrame(() => list.parentElement && ro.observe(list.parentElement));
+  onCleanup(() => ro.disconnect());
+  const keys = (e) => { if (e.target.closest?.('input, textarea, select') || $('dialog[open]')) return; if (e.key === 'ArrowLeft') go(page - 1); else if (e.key === 'ArrowRight') go(page + 1); };
+  addEventListener('keydown', keys); onCleanup(() => removeEventListener('keydown', keys));
+  return { bar, reset: () => { page = 0; requestAnimationFrame(measure); } };
 }
 async function artView(id) {
   const festive = seasonal();
@@ -1612,7 +1646,21 @@ function statsView() {
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
   const dayW = win('CLASSIC', [daily, h('label', { class: 'field' }, h('span', { class: 'acc', text: '> leaderboard name' }), nickIn)], { cls: 'scroll', right: 'history' });
-  main.replaceChildren(h('div', { class: 'stats' }, top, advW, dayW, boardWin()));
+  // narrow screens: the four windows don't fit stacked, so the three lists become tabs under the totals
+  const narrow = matchMedia('(max-width: 1000px)');
+  const re = () => route(); narrow.addEventListener('change', re); onCleanup(() => narrow.removeEventListener('change', re));
+  if (!narrow.matches) return main.replaceChildren(h('div', { class: 'stats' }, top, advW, dayW, boardWin()));
+  const doors = h('div', { class: 'doorgrid' }, ...ADVENT.map((d) => {
+    const pr = store.progress[adventId(d.n)], open = doorOpen(d.n), pc = pr?.best || 0;
+    return h('div', { class: `door ${open && pr?.runs?.length ? `tlt-${tlOf(pc)}` : 'muted'}`, title: `${d.n}. ${d.title}`, text: `${pad2(d.n)}\n${open ? `${String(pc).padStart(3)}%${pr?.done ? '' : pr?.runs?.length ? '.' : ' '}` : '  ░ '}` });
+  }));
+  const recent = hist.slice(0, 8);
+  const dayN = win('CLASSIC', [h('div', { class: 'hist' }, ...(recent.length ? recent.map(([id, p]) => { const q = getPuzzle(id); const c = p.done ? codePct(q, p) : null; return h('div', {}, `${q.date.slice(5)} ${(q.tierName || q.tier).padEnd(6)} `, h('span', { class: `tlt-${tlOf(p.best)}`, text: `v${String(p.best).padStart(3)}%` }), ' ', h('span', { class: c == null ? 'muted' : `tlt-${tlOf(c)}`, text: `c${String(c ?? '--').padStart(3)}%` })); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })])),
+    hist.length > recent.length ? h('div', { class: 'muted small', text: `+${hist.length - recent.length} older` }) : '', h('label', { class: 'field' }, h('span', { class: 'acc', text: '> leaderboard name' }), nickIn)], { right: 'last 8' });
+  main.replaceChildren(h('div', { class: 'stats narrow' }, top, tabPanel([
+    ['advent', 'advent', () => win('ADVENT', doors, { right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` })],
+    ['classic', 'classic', () => dayN],
+    ['boards', 'leaderboards', boardWin]], 'stats')));
 }
 
 /* ---------- leaderboards: global · friends · national, by this week's points, live streaks or perfect pictures ---------- */
@@ -2427,7 +2475,32 @@ doors    ${String(doors).padStart(2)}/25     versus   ${String((store.vsHist || 
         return b;
       }), all.length > mine.length ? h('a', { class: 'more', href: '#/shop', text: `+${all.length - mine.length} more` }) : ''));
   })), { right: 'tap to use' });
-  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.size} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, avatarMaker(), coll), h('div', { class: 'pcol' }, accountWin(), devicesWin(), badges)));
+  // one screen: the profile card stays put, everything else is a tab in one panel beside (or under) it
+  const tabs = [['avatar', 'avatar', avatarMaker], ['items', 'items', () => coll], ['badges', 'badges', () => badges], ['account', 'you, anywhere', accountWin], ['devices', 'devices', devicesWin]];
+  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.size} badges · ${BIT} ${R.w.balance}`), card, tabPanel(tabs, 'profile')));
+}
+
+/** One panel with a row of tabs: only the chosen tab's window is shown, so a page with many parts fits one screen.
+    tabs: [[id, label, make() -> win]]. The choice is remembered for this visit only (no storage). */
+const tabPick = {};
+function tabPanel(tabs, key) {
+  const strip = h('div', { class: 'tabstrip', role: 'tablist' });
+  const box = h('div', { class: 'tabbox' });
+  const show = (id) => {
+    tabPick[key] = id;
+    const t = tabs.find((x) => x[0] === id) || tabs[0];
+    strip.querySelectorAll('button').forEach((b) => { const on = b.dataset.t === t[0]; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    box.replaceChildren(t[2]());
+  };
+  for (const [id, label] of tabs) strip.append(h('button', { type: 'button', role: 'tab', 'data-t': id, text: label, onclick: () => show(id) }));
+  strip.addEventListener('keydown', (e) => {
+    const i = tabs.findIndex((x) => x[0] === tabPick[key]), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (d == null) return;
+    e.preventDefault(); e.stopPropagation();
+    show(tabs[(i + d + tabs.length) % tabs.length][0]); strip.querySelector('[aria-selected="true"]').focus();
+  });
+  show(tabPick[key] || tabs[0][0]);
+  return h('div', { class: 'tabpanel' }, strip, box);
 }
 
 /** Type your own avatar: free, one line of ASCII, previewed live in your frame and colour. */
