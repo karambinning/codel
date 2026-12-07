@@ -1,13 +1,13 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207a';
-import { startPlasma, compileFormula } from './bg.js?v=20261207a';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207a';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207a';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf } from './meta.js?v=20261207a';
-import { NEWS } from './news.js?v=20261207a';
-import { FEATURED, featuredById } from './featured.js?v=20261207a';
-import { music } from './music.js?v=20261207a';
-import { weekKey, themeFor } from './weekly.js?v=20261207a';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207b';
+import { startPlasma, compileFormula } from './bg.js?v=20261207b';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207b';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207b';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf } from './meta.js?v=20261207b';
+import { NEWS } from './news.js?v=20261207b';
+import { FEATURED, featuredById } from './featured.js?v=20261207b';
+import { music } from './music.js?v=20261207b';
+import { weekKey, themeFor } from './weekly.js?v=20261207b';
 
 /* ================================================================== */
 /*  state                                                              */

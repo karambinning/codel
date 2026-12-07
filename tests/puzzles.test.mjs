@@ -85,3 +85,20 @@ test('medium, hard and mega pictures change each time they come round (no repeat
     }
   }
 });
+
+test('advent: 25 doors that grow steadily from door 1 to door 25', () => {
+  assert.equal(ADVENT.length, 25);
+  const area = (p) => p.w * p.h;
+  const avg = (a, b) => ADVENT.slice(a - 1, b).reduce((s, p) => s + area(p), 0) / (b - a + 1);
+  assert.ok(avg(1, 7) < avg(8, 15) && avg(8, 15) < avg(16, 22) && avg(16, 22) < avg(23, 25), 'each week is bigger than the last');
+  assert.equal(Math.max(...ADVENT.map(area)), area(ADVENT[24]), 'door 25 is the biggest picture');
+  for (const p of ADVENT) {
+    const pz = getPuzzle(`advent-2026-${String(p.n).padStart(2, '0')}`);
+    const ink = renderRef(pz).join('').replace(/ /g, '').length;
+    assert.ok(ink >= 60 && ink < pz.w * pz.h * 0.85, `door ${p.n} ${p.title}: ${ink} inked cells`);
+    assert.ok(p.icon.length <= 5, `door ${p.n} icon fits the mini door`);
+    assert.ok(p.hint && p.hint.length < 200, `door ${p.n} has a short hint`);
+    assert.equal(pz.budget, null, 'advent doors have no char budget');
+  }
+  assert.equal(getPuzzle('advent-2026-07').title, 'Snowflake');
+});

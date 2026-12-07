@@ -73,11 +73,15 @@ Tested end to end in the browser as two players (alice and bob): invite link →
 - Every target comes from a reference `draw`, so all are solvable; render time per grid is under 50 ms. Tests cover 4 tiers, per-item budgets, render speed, and no repeats within 5 weeks.
 - Note: this changes today's medium and hard pictures for anyone mid-puzzle when it ships.
 
+## Advent doors (reworked)
+
+All 25 doors redrawn so each picture reads clearly as its subject, and they ramp up steadily: week 1 one rule each on small grids (25x11 → door 07 Snowflake, 41x19, six arms with side branches), week 2 circles, curves and outlines, week 3 scenes from parts with slopes and shading (lighting on the pudding, a five-point star polygon), last days whole scenes (Village at Night 61x22, Fireplace 59x24, The Grand Tree 65x28). Dates, unlock logic and ids unchanged; no char budgets. Doors 1–7 solved at 100% in the browser; every door's reference solution reproduces its target in the player runtime (tests). Players who already finished doors 1–7 keep their scores but will see the new pictures.
+
 ## Launch readiness
 
 | Area | Status |
 |---|---|
-| Tests | `npm test`: 23/23 pass |
+| Tests | `npm test`: 24/24 pass |
 | Console errors | none from the app on any page (only the expected 400s while testing bad input) |
 | Security | no `innerHTML` anywhere; strict CSP (`_headers` + meta); player code in a worker / sandboxed iframe; all API input validated and rate limited; admin key compared in constant time; no secrets in the repo |
 | Privacy / consent | no analytics, no cookies, no third-party requests, so no consent banner is needed. Privacy page updated |
