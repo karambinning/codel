@@ -21,7 +21,7 @@ test('every advent and daily target is drawable and scores 100 against itself', 
     assert.ok(t.join('').trim().length > 5, `door ${p.n} has ink`);
     assert.equal(score(t, t), 100);
   }
-  for (let d = 0; d < 60; d++) for (let t = 0; t < 3; t++) {
+  for (let d = 0; d < 60; d++) for (let t = 0; t < TIERS.length; t++) {
     const date = new Date(Date.UTC(2026, 11, 26 + d)).toISOString().slice(0, 10);
     const pz = getPuzzle(`daily-${date}-${t + 1}`);
     assert.ok(pz, date);

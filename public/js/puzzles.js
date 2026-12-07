@@ -2,7 +2,7 @@
 // function, so every puzzle is provably solvable with the same API players use.
 // Shared by the browser and the API.
 
-const { abs, sqrt, sin, cos, round, floor, min, max, hypot, atan2, PI } = Math;
+const { abs, sqrt, sin, cos, tan, round, floor, ceil, min, max, hypot, atan2, sign, pow, PI } = Math;
 
 /* ------------------------------------------------------------------ */
 /*  ADVENT 2026 — 25 doors, door N unlocks on 1–25 December (local).   */
@@ -229,7 +229,7 @@ export const ADVENT = [
 ];
 
 /* ------------------------------------------------------------------ */
-/*  STANDARD DAILY — three puzzles a day (easy / medium / hard).        */
+/*  STANDARD DAILY — four puzzles a day (easy / medium / hard / mega).  */
 /*  P is a 2-char palette that rotates, so each shape returns in a      */
 /*  fresh variant instead of repeating.                                 */
 /* ------------------------------------------------------------------ */
@@ -252,7 +252,8 @@ const EASY = [
 ];
 
 // Medium: real pictures from slope characters. Code budget 400 chars, so the answer cannot be pasted in.
-const MEDIUM = [
+// (The 48x22 ASCII-art set below, ART, also plays as medium with its own 1000-char budget.)
+const MEDIUM_BASE = [
   { title: 'Brick Pyramid', w: 33, h: 14, desc: 'slopes, a base and offset bricks', draw: (x, y, W, H, P, V) => {
       const d = x - 13 - floor(V[0] * 7);
       if (y == 13) return '_';
@@ -346,8 +347,8 @@ const MEDIUM = [
     } },
 ];
 
-// Hard: ASCII art. Line art picks / \\ | _ - per cell from the edge angle; plus 3D, lighting, fractal shading.
-// Code budget 1000 chars, so you have to find the structure.
+// ART (medium, 1000-char budget): ASCII art. Line art picks / \\ | _ - per cell from the edge angle; plus 3D, lighting, fractal shading.
+// The budget is too small to paste the picture, so you have to find the structure.
 // Line art: segments [x1, y1, x2, y2] (integer = cell centre). Each cell is sampled 3x3 and gets the glyph that fits best.
 function L(x, y, S) {
   let m = 0, o = ' ', b = 9;
@@ -393,7 +394,7 @@ function T(A, B) {
   return (T.b = b);
 }
 
-const HARD = [
+const ART = [
   { title: 'Sailboat', w: 48, h: 22, lib: [L, G, O], desc: 'line art: every edge picks / \\ | _ - by its angle', draw: (x, y, W, H, P, V) => {
       const k = floor(V[0] * 14) - 7, sx = k < 0 ? 40 : 7;
       const c = L(x - k, y, [[24, 1, 24, 15.3], [25, 2, 38, 14.3], [38, 14.3, 25, 14.3], [23, 4, 12, 14.3], [12, 14.3, 23, 14.3],
@@ -475,10 +476,465 @@ const HARD = [
     } },
 ];
 
-export const STANDARD = { easy: EASY, medium: MEDIUM, hard: HARD };
-export const TIERS = ['easy', 'medium', 'hard'];
-/** Code budget per tier in golf chars (whitespace and comments are free). null = only the global MAX_CODE. */
-export const BUDGET = { easy: null, medium: 400, hard: 1000 };
+const MEDIUM = [...MEDIUM_BASE, ...ART.map((p) => ({ ...p, budget: 1000 }))];
+
+/* ------------------------------------------------------------------ */
+/*  HARD: big scenes (64 x 26ish) that stack several techniques at     */
+/*  once: line art, shading ramps, 3D projection, z-buffers, maths,    */
+/*  reflections and shadows. 1000 chars for a ~1700-cell picture.      */
+/* ------------------------------------------------------------------ */
+
+// Icosahedron for turn angles a, b: 12 vertices (0, ±1, ±phi) cycled, faces = triples 2 apart, keep the ones facing us.
+function ICO(a, b) {
+  if (ICO.k == a + ',' + b) return ICO.f;
+  const R = [], f = [], d = (p, q) => hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 2.1;
+  for (let i = 0; i < 12; i++) {
+    const q = [0, i & 1 ? 1 : -1, i & 2 ? 1.618 : -1.618], s = i >> 2, x = q[s], y = q[(s + 1) % 3], z = q[(s + 2) % 3], Z = x * sin(a) + z * cos(a);
+    R.push([x * cos(a) - z * sin(a), y * cos(b) - Z * sin(b), y * sin(b) + Z * cos(b)]);
+  }
+  for (const A of R) for (const B of R) for (const C of R) if (A < B && B < C && d(A, B) && d(B, C) && d(A, C)) {
+    const n = [0, 1, 2].map((i) => (A[i] + B[i] + C[i]) / 3.97); // a face's normal points through its centre
+    if (n[2] < 0) f.push([A, B, C, n]);
+  }
+  ICO.k = a + ',' + b;
+  return (ICO.f = f);
+}
+
+// Torus knot (2,3) as a lit tube: walk the curve, sweep a ring around it, project, keep the nearest point (a z-buffer).
+function KNOT(a, b) {
+  if (KNOT.k == a + ',' + b) return KNOT.b;
+  const B = Array(64 * 26).fill(' '), Z = Array(64 * 26).fill(0), C = (t) => [(2 + cos(3 * t)) * cos(2 * t), (2 + cos(3 * t)) * sin(2 * t), sin(3 * t)];
+  for (let t = 0; t < 6.29; t += .004) {
+    const p = C(t), q = C(t + .01), T = q.map((c, i) => c - p[i]), l = hypot(T[0], T[1]), N = [T[1] / l, -T[0] / l, 0];
+    const M = [T[1] * N[2] - T[2] * N[1], T[2] * N[0] - T[0] * N[2], T[0] * N[1] - T[1] * N[0]], m = hypot(...M);
+    for (let s = 0; s < 6.29; s += .15) {
+      const n = N.map((c, i) => c * cos(s) + M[i] / m * sin(s)), r = (v) => {
+        const y = v[1] * cos(a) - v[2] * sin(a), z = v[1] * sin(a) + v[2] * cos(a);
+        return [v[0] * cos(b) - y * sin(b), v[0] * sin(b) + y * cos(b), z];
+      };
+      const P = r(p.map((c, i) => c + n[i] * .45)), k = 1 / (P[2] + 8), X = round(32 + P[0] * k * 72), Y = round(13 + P[1] * k * 34), o = X + 64 * Y;
+      const L = r(n), lum = -L[0] * .4 - L[1] * .6 - L[2] * .7;
+      if (Y >= 0 && Y < 26 && X >= 0 && X < 64 && k > Z[o]) { Z[o] = k; B[o] = '.,-~:;=!*#$@'[max(0, min(11, floor(lum * 7 + 3)))]; }
+    }
+  }
+  KNOT.k = a + ',' + b;
+  return (KNOT.b = B);
+}
+
+const HARD = [
+  { title: 'Moonlit Castle', w: 64, h: 26, lib: [], desc: 'towers, battlements and a lit moon, all mirrored in rippling water', draw: (x, y, W, H, P, V) => {
+      const c = 21 + floor(V[0] * 22), mx = c < 32 ? 50 : 13, S = (x, y) => {
+        const d = abs(x - c), e = abs(d - 12), nx = (x - mx) / 8, ny = (y - 5) / 4, q = nx * nx + ny * ny;
+        if (q < 1) return ' .:-=+*#%@'[max(1, min(9, floor(10 * ((.5 - V[1]) * nx - .4 * ny + .8 * sqrt(1 - q)))))];
+        if (y < 5 && e < y) return e < y - 1 || y < 2 ? '^' : d < 12 == x < c ? '\\' : '/';
+        if (d == 0 && y < 5 && y > 1) return '|';
+        if (d > 0 && d < 3 && y == 2) return x > c ? '>' : ' ';
+        const t = e < 3 ? 5 : d < 6 ? 6 : d < 18 ? 11 : 99;
+        if (y >= t - (x % 2) && y < 18) return (e == 0 && y > 6 && y < 9) || (d == 3 && y > 7 && y < 10) ? '+' : d < 2 && y > 13 ? ':' : '#';
+        return y == 17 ? '_' : (x * 7 + y * 13 + floor(V[2] * 9)) % 37 ? ' ' : y % 3 ? '.' : '*';
+      };
+      if (y < 18) return S(x, y);
+      const k = S(x + round(sin(y * 1.9 + V[2] * 6) * (y - 16) / 3), floor(41.3 - y * 1.4));
+      return k == '#' || k == '^' || k == '/' || k == '\\' ? '=-'[(x + y) % 2] : abs(x - mx) < y / 2 - 6 && (x * x + y) % 5 == 0 ? '-' : (x * 7 + y * y * 3) % 17 ? ' ' : '~';
+    } },
+  { title: 'Iso City', w: 64, h: 26, lib: [], desc: 'isometric towers in painter\'s order, a lit side, a dark side and lit windows', draw: (x, y, W, H, P, V) => {
+      let c = ' ';
+      const u = (x - 32) / 7, e = .12, f = .88, A = V[1] < .5 ? '#' : ':', B = A == '#' ? ':' : '#';
+      for (let k = 0; k < 7; k++) for (let i = max(0, k - 3); i <= min(3, k); i++) {
+        const j = k - i, h = 4 + floor(abs(sin(i * 3.7 + j * 5.3 + V[0] * 9)) * 6 + 6 * Math.exp(-((i - 1.5) ** 2 + (j - 1.5) ** 2) / 2)), t = (y - 12 + h) / 1.75, a = (t + u) / 2, b = (t - u) / 2;
+        if (a > i + e && a < i + f && b > j + e && b < j + f) c = a - i < .25 || b - j < .25 || a - i > .75 || b - j > .75 ? '=' : '.';
+        let q = u + j + f, z = 12 + (q + j + f) * 1.75 - y;
+        if (q > i + e && q < i + f && z > 0 && z < h) c = z > 1 && z % 2 < 1 && (q * 7 | 0) % 2 ? (A == '#' ? '.' : '+') : A;
+        q = i + f - u; z = 12 + (i + f + q) * 1.75 - y;
+        if (q > j + e && q < j + f && z > 0 && z < h) c = z > 1 && z % 2 < 1 && (q * 7 | 0) % 2 ? (B == '#' ? '.' : '+') : B;
+      }
+      return c;
+    } },
+  { title: 'Mandelbrot', w: 64, h: 26, lib: [], desc: 'z = z * z + c with smooth escape-time shading', draw: (x, y, W, H, P, V) => {
+      const w = 3.3 / (1 + V[0] * .3), a = -.65 - V[1] * .1 + (x - 31.5) / 64 * w, b = (V[2] - .5) * .2 + (y - 12.5) / 64 * w * 2;
+      let r = 0, i = 0, n = 0;
+      for (; n < 80 && r * r + i * i < 64; n++) [r, i] = [r * r - i * i + a, 2 * r * i + b];
+      if (n == 80) return '@';
+      const m = n + 1 - Math.log2(Math.log2(r * r + i * i) / 2);
+      return ' .,:;-=+*#%'[max(0, min(10, floor((Math.log(m) - 1) * 3.2)))];
+    } },
+  { title: 'Sphere & Shadow', w: 64, h: 26, lib: [], desc: 'ray-trace a lit sphere on a checker floor, with the shadow it casts', draw: (x, y, W, H, P, V) => {
+      const u = (x - 31.5) / 26, v = (12.5 - y) / 13 - .35, n = hypot(u, v, 2), d = [u / n, v / n, 2 / n], o = [0, 2, -5];
+      const C = [(V[0] - .5) * 3, 1.5, 0], A = V[1] * 2.6 + .3, Lt = [cos(A) * .6, .7, -sin(A) * .6 - .2], ll = hypot(...Lt), l = Lt.map((c) => c / ll);
+      const hit = (o, d) => { const p = o.map((c, i) => c - C[i]), b = p[0] * d[0] + p[1] * d[1] + p[2] * d[2], q = b * b - (p[0] ** 2 + p[1] ** 2 + p[2] ** 2) + 2.25; return q > 0 && -b - sqrt(q) > 0 ? -b - sqrt(q) : 0; };
+      const t = hit(o, d);
+      if (t) {
+        const N = [0, 1, 2].map((i) => o[i] + d[i] * t - C[i]), f = (N[0] * l[0] + N[1] * l[1] + N[2] * l[2]) / 1.5;
+        return ' .:-=+*#%@'[max(1, min(9, floor(1.5 + 7.5 * max(0, f))))];
+      }
+      if (d[1] >= 0) return ' ';
+      const s = -o[1] / d[1], p = [o[0] + d[0] * s, 0, o[2] + d[2] * s], k = (floor(p[0] * (1.6 + V[2])) + floor(p[2] * (1.6 + V[2]))) & 1, sh = hit(p, l);
+      return s > 30 ? ' ' : sh ? (k ? ':' : '.') : k ? '#' : '-';
+    } },
+  { title: 'Icosahedron', w: 64, h: 26, lib: [ICO], desc: '20 faces, flat shaded; back faces hidden, front edges drawn by angle', draw: (x, y, W, H, P, V) => {
+      const F = ICO(V[0] * 2, .3 + V[1]), X = (x - 32) / 11, Y = (y - 13) * 2 / 11;
+      let e = 9, g = ' ', s = ' ';
+      for (const [A, B, C, n] of F) {
+        let k = 0;
+        for (const [p, q] of [[A, B], [B, C], [C, A]]) {
+          const ux = q[0] - p[0], uy = q[1] - p[1], sx = X - p[0], sy = Y - p[1], t = max(0, min(1, (sx * ux + sy * uy) / (ux * ux + uy * uy))), m = hypot(sx - t * ux, (sy - t * uy) / 2) * 11;
+          if (sx * uy > sy * ux) k++;
+          if (m < e) { e = m; g = '-\\|/'[round(atan2(uy, ux) / PI * 4 + 8) % 4]; }
+        }
+        if (k == 3 || k == 0) s = ' .:-=+*#%@'[max(1, min(9, floor(5 - 4.4 * (n[0] * .5 + n[1] * .6 - n[2] * .5) / .9)))];
+      }
+      return e < .8 ? g : s;
+    } },
+  { title: 'Mountain Range', w: 64, h: 26, lib: [], desc: 'four ridgelines of summed sines; nearer is denser, slopes lit from one side', draw: (x, y, W, H, P, V) => {
+      const r = (k, x) => 5 + k * 4.5 - (3 + k) * (sin(x * (.21 - k * .03) + V[k % 3] * 6 + k) * .6 + sin(x * (.5 - k * .05) + k * 2) * .3 + sin(x * 1.3 + k) * .1);
+      for (let k = 3; k >= 0; k--) {
+        const t = r(k, x), s = r(k, x + 1) - r(k, x - 1);
+        if (y >= floor(t)) return y == floor(t) ? (k == 0 && t < 5 ? '^' : s > .9 ? '\\' : s < -.9 ? '/' : '_') : ['.:', ':=', '=%', '%#'][k][s * (V[1] - .5) > 0 ? 1 : 0];
+      }
+      const d = hypot((x - 10 - V[0] * 44) / 2, y - 3.5);
+      return d < 2.6 ? '@' : d < 3.6 ? 'o' : (x * 11 + y * 23) % 47 ? ' ' : '.';
+    } },
+  { title: 'Ferris Wheel', w: 64, h: 26, lib: [], desc: 'a turning wheel: rim, spokes picked by angle, cars that always hang down, an A-frame and its reflection', draw: (x, y, W, H, P, V) => {
+      const g = (a) => '-\\|/'[(round(a / PI * 4) % 4 + 4) % 4], f = V[0] * PI / 4, S = (x, y) => {
+        const dx = (x - 32) / 2, dy = y - 9.5, d = hypot(dx, dy), a = atan2(dy, dx);
+        for (let k = 0; k < 8; k++) {
+          const b = f + k * PI / 4, X = 32 + 18 * cos(b), Y = round(9.5 + 9 * sin(b));
+          if (y == Y + 1 && abs(x - X) < 2.5) return abs(x - X) > 1.5 ? (x < X ? '[' : ']') : 'o';
+          if (y == Y + 2 && abs(x - X) < 1.5) return '=';
+        }
+        if (d < 1.2) return '@';
+        if (abs(d - 9) < .5) return (round(a * 16 / PI) & 1) && V[1] > .3 ? '*' : g(a + PI / 2);
+        if (abs(d - 7.5) < .4) return '.';
+        for (let k = 0; k < 8; k++) if (d < 9 && abs(dx * sin(f + k * PI / 4 + PI / 8) - dy * cos(f + k * PI / 4 + PI / 8)) < .5) return g(f + k * PI / 4 + PI / 8);
+        for (const s of [-1, 1]) if (y > 9 && y < 22 && abs(x - 32 - s * (y - 9.5) * .9) < .6) return s > 0 ? '\\' : '/';
+        return y == 21 ? (x % 9 == 4 ? '|' : '_') : y < 21 && (x * 7 + y * 13) % 41 == 0 ? '.' : ' ';
+      };
+      if (y < 22) return S(x, y);
+      const c = S(x + round(sin(y * 2.3 + V[2] * 6)), 42 - y * 1.6 | 0);
+      return c != ' ' && c != '.' && (x + y) % 2 ? '~' : (x * 5 + y) % 13 ? ' ' : '-';
+    } },
+  { title: 'Steam Train', w: 64, h: 24, lib: [], desc: 'boiler, cab, tender, spoked wheels on the rails and a trail of smoke', draw: (x, y, W, H, P, V) => {
+      const R = (a, b, c, d) => x >= a && x <= b && y >= c && y <= d, f = V[0] * 6.3;
+      for (let i = 0; i < 5; i++) { const r = hypot((x - 18 - i * (6 + V[1] * 3)) / 2, y - 3 + i * .5) / (1 + i * .35); if (r < 1) return r < .5 ? '@' : r < .8 ? 'O' : 'o'; }
+      for (const [c, w, r] of [[11, 20, 2], [23, 19, 3], [36, 19, 3], [55, 20, 2], [61, 20, 2]]) {
+        const d = hypot((x - c) / 2, y - w), a = atan2(y - w, (x - c) / 2) - f;
+        if (d < r + .5 && !(r > 2 && R(9, 52, 16, 16))) return d > r - .5 ? '#' : d < .8 ? 'o' : abs(sin(a * 3)) * d < .5 ? '*' : ' ';
+      }
+      if (y == 18 && x > 23 + 3 * cos(f) && x < 36 + 3 * cos(f)) return '=';
+      if (R(40, 52, 4, 4)) return '_';
+      if (R(41, 51, 5, 15)) return R(44, 48, 7, 9) ? ' ' : x == 41 || x == 51 ? '|' : '%';
+      if (R(14, 19, 4, 4)) return '_';
+      if (R(15, 18, 5, 9)) return x == 15 || x == 18 ? '|' : '#';
+      if (hypot((x - 28) / 2, y - 9.5) < 2) return '@';
+      if (R(11, 40, 10, 15)) return x == 11 + round(abs(y - 12.5) / 2) ? '(' : x < 11 + abs(y - 12.5) / 2 ? ' ' : x % 6 == 0 ? '|' : '-=#%%#'[y - 10];
+      if (R(9, 52, 16, 16)) return '=';
+      if (R(5, 10, 17, 21) && x >= 10 - (y - 16) * 1.2) return '/';
+      if (R(54, 63, 8, 15)) return y == 8 ? (x % 2 ? '^' : 'n') : x == 54 || x == 63 || y == 15 ? '#' : '=';
+      return R(52, 54, 15, 15) ? '-' : y == 22 ? '=' : y == 23 ? (x % 4 ? '_' : 'H') : ' ';
+    } },
+  { title: 'Chess Pieces', w: 64, h: 26, lib: [], desc: 'rook, bishop, king and pawn turned on a lathe, lit, on a perspective board', draw: (x, y, W, H, P, V) => {
+      const S = ['665555555556677', '1345554353345677', '1415665644456777', '355536334677'], o = floor(V[0] * 4), lx = V[1] * 2 - 1;
+      for (let i = 0; i < 4; i++) {
+        const s = S[(i + o) % 4], c = 9 + i * 15, r = y - 22 + s.length, w = +s[r], d = x - c;
+        if (r >= 0 && abs(d) < w && !(s[0] == 6 && r == 0 && (d + 9) % 4 == 1) && !(s[1] == 3 && r > 1 && r < 4 && d == r - 1)) {
+          const n = d / w;
+          return ' .:-=+*#%@'[max(1, min(9, floor(10 * (.75 * sqrt(1 - n * n) + .45 * n * lx))))];
+        }
+        if (y > 21 && y < 24 && abs(x - c + lx * 7) < 7 - (y - 22) * 2) return ' ';
+      }
+      if (y < 17) return ' ';
+      const z = 30 / (y - 13), k = (floor((x - 32) * z / 30 + V[2] * 8) + floor(z / 1.5)) & 1;
+      return k ? '%' : '.';
+    } },
+  { title: 'Torus Knot', w: 64, h: 26, lib: [KNOT], desc: 'a (2,3) knot as a lit tube: sweep, project, z-buffer, shade by the normal', draw: (x, y, W, H, P, V) => KNOT(.2 + V[0] * .6, V[1] * 6)[x + 64 * y] },
+  { title: 'Ocean Sunset', w: 64, h: 26, lib: [], desc: 'a glowing sun, streaky clouds, waves in perspective and a broken reflection', draw: (x, y, W, H, P, V) => {
+      const sx = 14 + V[0] * 36, sy = 11 - V[1] * 5, d = hypot((x - sx) / 2, y - sy), bx = sx < 32 ? 48 : 14;
+      if (y < 13) {
+        const cl = sin(x * .13 + y * 1.7 + V[2] * 6) + sin(x * .29 - y * .9) * .6 > 1.15 && y > 1 && y < 10;
+        if (y > 8 && x <= bx && x >= bx - (y - 8)) return x == bx ? '|' : '/';
+        if (y == 12 && abs(x - bx + 1) < 4) return '=';
+        if (d < 5) return cl ? '=' : d < 2.5 ? '@' : d < 4 ? '#' : '*';
+        return cl ? (d < 9 ? '~' : '-') : d < 7 ? '.' : (x * 13 + y * 7) % 43 ? ' ' : '.';
+      }
+      if (y == 13) return '_';
+      const k = y - 12.5, f = sin((x + sin(y * 1.3) * 4) * 1.6 / k + y * 2.1 + V[2] * 9);
+      return abs(x - sx) < (2 + k * .9) * (sy < 12 ? 1 : 0) && f > -.4 ? (y % 2 ? '=' : '-') : f > .8 ? '~' : ' ';
+    } },
+  { title: 'Clockwork', w: 64, h: 28, lib: [], desc: 'three meshing gears: teeth from cos(n * angle), spokes, hubs, all in step', draw: (x, y, W, H, P, V) => {
+      const a = V[1] * .5 - .25, b = a + (a > 0 ? -1.9 : 1.9), p = V[0] * 2, X = 20 + 28.8 * cos(a), Y = 14 + 14.4 * sin(a);
+      const q = a + PI - (PI - 10 * (a - p)) / 6, G = [[20, 14, 9, 10, p, 5], [X, Y, 5.4, 6, q, 4], [X + 18 * cos(b), Y + 9 * sin(b), 3.6, 4, b + PI - (PI - 6 * (b - q)) / 4, 3]];
+      for (const [cx, cy, R, n, f, m] of G) {
+        const dx = (x - cx) / 2, dy = y - cy, r = hypot(dx, dy), t = atan2(dy, dx), g = ((t - f) * m / 2 / PI % 1 + 1) % 1;
+        if (r < R + 1 && (r < R - 1 || cos(n * (t - f)) > 0)) {
+          if (r > R - 2.4) return '@%#*+:'[floor(2.9 + 1.7 * (dx + dy) / r)];
+          const e = (g - round(g)) * 2 * PI / m;
+          return r < .8 ? 'O' : r < 1.8 ? '@' : abs(r * sin(e)) < .7 ? '-\\|/'[(round((t - e) / PI * 4) % 4 + 4) % 4] : ' ';
+        }
+      }
+      return ' ';
+    } },
+];
+
+/* ------------------------------------------------------------------ */
+/*  MEGA: the boss of the day. 80 x 32 renders: ray marching, soft     */
+/*  shadows, reflections and fractals. No budget beyond the global     */
+/*  code limit; getting close is the game.                             */
+/* ------------------------------------------------------------------ */
+
+// 16-step brightness ramp, v in 0..1.
+function RAMP(v) { return ' .,-~:;=!*oO#%@$'[max(0, min(15, floor(v * 16)))]; }
+
+// Ray-march one ray per cell. sdf(x, y, z) is the distance to the scene; shade(p, n, d, t) turns a hit into 0..1
+// (or a glyph); sky(d, x, y) does the same for misses. Each finished picture is cached under key.
+function RAY(key, W, H, E, A, zoom, sdf, shade, sky) {
+  const C = (RAY.c = RAY.c || {});
+  if (C[key]) return C[key];
+  const nm = (v) => { const l = hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+  const f = nm([A[0] - E[0], A[1] - E[1], A[2] - E[2]]), r = nm([f[2], 0, -f[0]]), u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+  const B = [];
+  for (let y = 0; y < H; y++) {
+    let row = '';
+    for (let x = 0; x < W; x++) {
+      const px = (x + .5 - W / 2) / H, py = (H / 2 - y - .5) * 2 / H, d = nm([0, 1, 2].map((i) => f[i] * zoom + r[i] * px + u[i] * py));
+      let t = 0, h = 1, i = 0;
+      for (; i < 160 && t < 60; i++) { h = sdf(E[0] + d[0] * t, E[1] + d[1] * t, E[2] + d[2] * t); if (h < .0015 * t) break; t += h; }
+      let v;
+      if (h < .0015 * t) {
+        const p = [E[0] + d[0] * t, E[1] + d[1] * t, E[2] + d[2] * t], e = .002, s = (a, b, c) => sdf(p[0] + a, p[1] + b, p[2] + c);
+        v = shade(p, nm([s(e, 0, 0) - s(-e, 0, 0), s(0, e, 0) - s(0, -e, 0), s(0, 0, e) - s(0, 0, -e)]), d, t);
+      } else v = sky(d, x, y);
+      row += typeof v == 'string' ? v : RAMP(v);
+    }
+    B.push(row);
+  }
+  return (C[key] = B);
+}
+
+// Soft shadow toward light l from p: 0 = fully shadowed, 1 = lit; k sets how soft the penumbra is.
+function SOFT(sdf, p, l, k) {
+  let s = 1, t = .03;
+  for (let i = 0; i < 64 && t < 12; i++) {
+    const h = sdf(p[0] + l[0] * t, p[1] + l[1] * t, p[2] + l[2] * t);
+    if (h < .0005) return 0;
+    s = min(s, k * h / t);
+    t += min(max(h, .02), .4);
+  }
+  return s;
+}
+
+// Three objects on a tiled floor under one light: soft shadows and ambient occlusion.
+function STILL(V) {
+  const a = V[1] * 6.28, l = [cos(V[0] * 2.4 + .4) * .7, .7, -.5], ll = hypot(...l), L = l.map((c) => c / ll);
+  const obj = (x, y, z) => {
+    const sp = hypot(x + 1.7, y - 1, z) - 1;
+    const tx = x - 1.5, tz = z - .2, u = tx * cos(a) - tz * sin(a), w = tx * sin(a) + tz * cos(a), to = hypot(hypot(u, y - 1.1) - .75, w) - .3;
+    const qx = abs(x + .1) - .5, qy = abs(y - .5) - .5, qz = abs(z - 1.9) - .5, bx = hypot(max(qx, 0), max(qy, 0), max(qz, 0)) + min(max(qx, qy, qz), 0) - .06;
+    return min(sp, to, bx);
+  };
+  const sdf = (x, y, z) => min(y, obj(x, y, z));
+  return RAY('still' + V, 80, 32, [4.5 * sin(V[2] - .5), 2.4, -5], [0, .9, .7], 1.9, sdf, (p, n, d) => {
+    const sh = SOFT(sdf, p, L, 10), dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * sh;
+    let ao = 0; for (let i = 1; i < 5; i++) ao += (i * .1 - sdf(p[0] + n[0] * i * .1, p[1] + n[1] * i * .1, p[2] + n[2] * i * .1)) / i;
+    const fl = p[1] < obj(...p), k = fl ? ((floor(p[0]) + floor(p[2])) & 1 ? .5 : .38) * max(0, 1 - hypot(p[0], p[2] - 1) / 12) : 1;
+    const hx = L[0] - d[0], hy = L[1] - d[1], hz = L[2] - d[2], hl = hypot(hx, hy, hz), sp = fl ? 0 : pow(max(0, (n[0] * hx + n[1] * hy + n[2] * hz) / hl), 30) * sh;
+    return (.1 + .9 * dif * k + .5 * sp) * max(0, 1 - ao * 1.5);
+  }, () => 0);
+}
+
+// A rotating torus floating over a polished checker floor: shading, specular, a soft shadow and its mirror image.
+function MIRROR(V) {
+  const A = .7 + V[0] * 1.2, B = V[1] * 6.28, ca = cos(A), sa = sin(A), cb = cos(B), sb = sin(B), L = [-.48, .78, -.4];
+  const tor = (x, y, z) => {
+    y -= 2.3;
+    const y1 = y * ca - z * sa, z1 = y * sa + z * ca, x2 = x * cb - y1 * sb, y2 = x * sb + y1 * cb;
+    return hypot(hypot(x2, z1) - 1.5, y2) - .6;
+  };
+  const sdf = (x, y, z) => min(y, tor(x, y, z));
+  const lit = (p, n, d) => {
+    const dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]), hx = L[0] - d[0], hy = L[1] - d[1], hz = L[2] - d[2], hl = hypot(hx, hy, hz);
+    return .18 + .7 * dif + .25 * max(0, -n[1]) + .6 * pow(max(0, (n[0] * hx + n[1] * hy + n[2] * hz) / hl), 24);
+  };
+  return RAY('mirror' + V, 80, 32, [0, 3.2, -7], [0, 1.5, 0], 1.6, sdf, (p, n, d, t) => {
+    if (p[1] > tor(...p)) return lit(p, n, d);
+    const k = (floor(p[0] * .9 + V[2] * 2) + floor(p[2] * .9)) & 1, r = [d[0], -d[1], d[2]], fog = max(0, 1 - t / 22);
+    let s = .02, h = 1;
+    for (let i = 0; i < 90 && s < 20; i++) { h = tor(p[0] + r[0] * s, .001 + r[1] * s, p[2] + r[2] * s); if (h < .002) break; s += h; }
+    let v = (k ? .2 : .07) * (.3 + .7 * SOFT(tor, p, L, 8));
+    if (h < .002) {
+      const q = [p[0] + r[0] * s, r[1] * s, p[2] + r[2] * s], e = .002, f = (a, b, c) => tor(q[0] + a, q[1] + b, q[2] + c);
+      const m = [f(e, 0, 0) - f(-e, 0, 0), f(0, e, 0) - f(0, -e, 0), f(0, 0, e) - f(0, 0, -e)], ml = hypot(...m);
+      v = v * .3 + .55 * lit(q, m.map((c) => c / ml), r);
+    }
+    return v * fog;
+  }, () => 0);
+}
+
+// Ray-marched Menger sponge (three levels of cut-out crosses), turned in 3D, with a soft shadow and occlusion.
+function SPONGE(V) {
+  const a = .45 + V[0] * .4, b = .3 + V[1] * .3, L = [.45, .65, -.62];
+  const sdf = (x, y, z) => {
+    const X = x * cos(a) - z * sin(a), Z0 = x * sin(a) + z * cos(a), Y = y * cos(b) - Z0 * sin(b), Z = y * sin(b) + Z0 * cos(b);
+    const qx = abs(X) - 1, qy = abs(Y) - 1, qz = abs(Z) - 1;
+    let d = hypot(max(qx, 0), max(qy, 0), max(qz, 0)) + min(max(qx, qy, qz), 0), s = 1;
+    for (let m = 0; m < 2; m++) {
+      const md = (v) => (((v * s) % 2) + 2) % 2 - 1, rx = abs(1 - 3 * abs(md(X))), ry = abs(1 - 3 * abs(md(Y))), rz = abs(1 - 3 * abs(md(Z)));
+      s *= 3;
+      d = max(d, (min(max(rx, ry), max(ry, rz), max(rz, rx)) - 1) / s);
+    }
+    return d;
+  };
+  return RAY('sponge' + V, 80, 32, [0, 0, -3.7], [0, 0, 0], 1.6, sdf, (p, n) => {
+    const dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * (.3 + .7 * SOFT(sdf, p, L, 16));
+    let ao = 0; for (let i = 1; i < 5; i++) ao += (i * .04 - sdf(p[0] + n[0] * i * .04, p[1] + n[1] * i * .04, p[2] + n[2] * i * .04)) / i;
+    return (.1 + .9 * dif) * max(.3, 1 - ao * 4);
+  }, (d, x, y) => ((x * 7 + y * 13) % 31 ? ' ' : '.'));
+}
+
+// A ringed planet, traced exactly: banded globe, rings with gaps, the rings' shadow on the globe and the globe's on the rings.
+function RINGS(V) {
+  const C = (RINGS.c = RINGS.c || {}), key = '' + V;
+  if (C[key]) return C[key];
+  const e = .28 + V[0] * .2, ro = V[1] * .6 - .3, N = [-sin(ro) * cos(e), cos(ro) * cos(e), sin(e)], la = V[1] * 2 - 1, L0 = [la, .35, -.6], ll = hypot(...L0), L = L0.map((c) => c / ll);
+  const dens = (r) => r < 1.45 || r > 2.2 ? 0 : (abs(r - 1.85) < .06 ? .1 : 1) * (.55 + .45 * sin(r * 37) * sin(r * 11));
+  const ring = (o, d) => { const dn = d[0] * N[0] + d[1] * N[1] + d[2] * N[2], t = -(o[0] * N[0] + o[1] * N[1] + o[2] * N[2]) / dn; return t > 0 ? [t, hypot(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t)] : [-1, 0]; };
+  const ball = (o, d, c, r) => { const p = [o[0] - c[0], o[1] - c[1], o[2] - c[2]], b = p[0] * d[0] + p[1] * d[1] + p[2] * d[2], q = b * b - p[0] * p[0] - p[1] * p[1] - p[2] * p[2] + r * r; return q > 0 && -b - sqrt(q) > 0 ? -b - sqrt(q) : -1; };
+  const M = [V[2] < .5 ? -2.7 : 2.7, 1.5 - V[2], -1.5], E = [0, 0, -4.5], B = [];
+  for (let y = 0; y < 32; y++) {
+    let row = '';
+    for (let x = 0; x < 80; x++) {
+      const dx = (x + .5 - 40) / 32 * .45, dy = (16 - y - .5) / 16 * .45, dl = hypot(dx, dy, 1), d = [dx / dl, dy / dl, 1 / dl];
+      const ts = ball(E, d, [0, 0, 0], 1), [tr, rr] = ring(E, d), tm = ball(E, d, M, .28);
+      let v = (x * 17 + y * 31) % 53 ? 0 : (x * 7 + y) % 3 ? .1 : .6;
+      if (tm > 0) { const n = [E[0] + d[0] * tm - M[0], E[1] + d[1] * tm - M[1], E[2] + d[2] * tm - M[2]].map((c) => c / .28); v = .05 + .8 * max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]); }
+      if (ts > 0) {
+        const p = [d[0] * ts, d[1] * ts, E[2] + d[2] * ts], lat = p[0] * N[0] + p[1] * N[1] + p[2] * N[2], [tq, rq] = ring(p, L);
+        const band = .75 + .25 * sin(lat * 14 + sin(lat * 31) * .6), shd = tq > 0 ? 1 - .8 * dens(rq) : 1;
+        v = (.06 + 1.05 * max(0, p[0] * L[0] + p[1] * L[1] + p[2] * L[2]) * shd) * band;
+      }
+      if (tr > 0 && dens(rr) > 0 && (ts < 0 || tr < ts)) {
+        const q = [d[0] * tr, d[1] * tr, E[2] + d[2] * tr], lit = ball(q, L, [0, 0, 0], 1) > 0 ? .08 : 1;
+        v = dens(rr) * (.15 + .45 * lit) * (.6 + .4 * abs(L[0] * N[0] + L[1] * N[1] + L[2] * N[2]));
+      }
+      row += RAMP(v);
+    }
+    B.push(row);
+  }
+  return (C[key] = B);
+}
+
+// Whitted-style ray tracer: three spheres (one a mirror) on a checker floor, shadows and two bounces of reflection.
+function SPHERES(V) {
+  const C = (SPHERES.c = SPHERES.c || {}), key = '' + V;
+  if (C[key]) return C[key];
+  const S = [[-2 + V[0] * .8, 1.3, 1, 1.3, .75], [.9, .8 + V[1] * .4, -.6, .8 + V[1] * .4, .05], [2.5, .7, 1.6 - V[2] * 1.6, .7, .3]];
+  const Lp = [-4 + V[2] * 8, 7, -4];
+  const hit = (o, d) => {
+    let best = 1e9, id = -1;
+    S.forEach(([cx, cy, cz, r], i) => { const px = o[0] - cx, py = o[1] - cy, pz = o[2] - cz, b = px * d[0] + py * d[1] + pz * d[2], q = b * b - px * px - py * py - pz * pz + r * r; if (q > 0) { const t = -b - sqrt(q); if (t > .001 && t < best) { best = t; id = i; } } });
+    if (d[1] < 0) { const t = -o[1] / d[1]; if (t > .001 && t < best) { best = t; id = 3; } }
+    return [best, id];
+  };
+  const trace = (o, d, depth) => {
+    const [t, id] = hit(o, d);
+    if (id < 0) return max(0, d[1]) * .7;
+    const p = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+    let n, refl, base;
+    if (id == 3) { n = [0, 1, 0]; refl = .25; base = (floor(p[0]) + floor(p[2])) & 1 ? .6 : .25; base *= max(0, 1 - t / 25); }
+    else { const s = S[id]; n = [(p[0] - s[0]) / s[3], (p[1] - s[1]) / s[3], (p[2] - s[2]) / s[3]]; refl = s[4]; base = 1; }
+    const l0 = [Lp[0] - p[0], Lp[1] - p[1], Lp[2] - p[2]], ld = hypot(...l0), l = l0.map((c) => c / ld);
+    const lit = hit(p, l)[0] < ld ? 0 : 1, dif = max(0, n[0] * l[0] + n[1] * l[1] + n[2] * l[2]) * lit;
+    const dn = d[0] * n[0] + d[1] * n[1] + d[2] * n[2], r = [d[0] - 2 * dn * n[0], d[1] - 2 * dn * n[1], d[2] - 2 * dn * n[2]];
+    const spec = id < 3 ? pow(max(0, r[0] * l[0] + r[1] * l[1] + r[2] * l[2]), 40) * lit : 0;
+    let v = base * (.08 + .8 * dif) + .7 * spec;
+    if (depth < 2 && refl > 0) v = v * (1 - refl) + refl * trace(p, r, depth + 1);
+    return v;
+  };
+  const B = [], E = [0, 2.4, -6.5];
+  for (let y = 0; y < 32; y++) {
+    let row = '';
+    for (let x = 0; x < 80; x++) {
+      const dx = (x + .5 - 40) / 32 * .48, dy = (16 - y - .5) / 16 * .48 - .2, dl = hypot(dx, dy, 1);
+      row += RAMP(trace(E, [dx / dl, dy / dl, 1 / dl], 0));
+    }
+    B.push(row);
+  }
+  return (C[key] = B);
+}
+
+// An open colonnade: fluted columns repeat down the hall, the sun throws their soft shadows across the tiles, fog far off.
+function HALL(V) {
+  const L0 = [(V[0] * .6 + .3) * (V[2] < .5 ? 1 : -1), .6, -.5], ll = hypot(...L0), L = L0.map((c) => c / ll);
+  const sdf = (x, y, z) => {
+    const ax = abs(x) - 2.4, mz = ((z % 3) + 4.5) % 3 - 1.5, a = atan2(mz, ax), r = hypot(ax, mz);
+    const col = max(r - .36 - .012 * cos(a * 8), y - 3.6, -y), cap = max(abs(ax) - .5, abs(mz) - .5, abs(y - 3.75) - .15), base = max(abs(ax) - .45, abs(mz) - .45, y - .22);
+    const beam = max(abs(ax) - .45, abs(y - 4.15) - .25, -z - 3);
+    return min(y, col, cap, base, beam);
+  };
+  return RAY('hall' + V, 80, 32, [(V[1] - .5) * .8, 1.8, -4], [(V[1] - .5) * .8, 2.1, 10], 1.2, sdf, (p, n, d, t) => {
+    const sh = SOFT(sdf, p, L, 12), dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * sh;
+    const k = p[1] < .01 && n[1] > .9 ? ((p[0] + 9) % 1.5 < .1 || (p[2] + 9) % 1.5 < .15 ? .3 : .6) : 1;
+    return (.1 + .85 * dif) * k * Math.exp(-t * .04);
+  }, () => 0);
+}
+
+// The Julia set for c on a circle of radius 0.7885: smooth escape-time shading, turned and zoomed by the day.
+function JULIA(V) {
+  const C = (JULIA.c = JULIA.c || {}), key = '' + V;
+  if (C[key]) return C[key];
+  const an = 2 + V[0] * .9, cr = .7885 * cos(an), ci = .7885 * sin(an), ro = V[1] * PI, z = 1.25 + V[2] * .5, B = [];
+  for (let y = 0; y < 32; y++) {
+    let row = '';
+    for (let x = 0; x < 80; x++) {
+      const u = (x - 39.5) / 32 / z * 1.6, w = (y - 15.5) / 16 / z * 1.6;
+      let a = u * cos(ro) - w * sin(ro), b = u * sin(ro) + w * cos(ro), n = 0;
+      for (; n < 200 && a * a + b * b < 256; n++) [a, b] = [a * a - b * b + cr, 2 * a * b + ci];
+      row += n == 200 ? '$' : RAMP(sqrt(max(0, n + 1 - Math.log2(Math.log2(a * a + b * b) / 2)) / 60));
+    }
+    B.push(row);
+  }
+  return (C[key] = B);
+}
+
+// A snowman, ray-marched from spheres, a cone, capsules and cylinders: soft shadows on bumpy snow, per-part materials.
+function SNOWMAN(V) {
+  const yaw = V[0] * 1.6 - .8, cy = cos(yaw), sy = sin(yaw), la = V[1] * 2.4 - 1.2, L0 = [sin(la) * .7, .6, -cos(la) * .5 - .2], ll = hypot(...L0), L = L0.map((c) => c / ll);
+  const cap = (x, y, z, a, b, r) => { const px = x - a[0], py = y - a[1], pz = z - a[2], bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], h = max(0, min(1, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz))); return hypot(px - bx * h, py - by * h, pz - bz * h) - r; };
+  const parts = (X, y, Z) => {
+    const x = X * cy - Z * sy, z = X * sy + Z * cy;
+    const snow = min(hypot(x, y - 1, z) - 1.05, hypot(x, y - 2.35, z) - .75, hypot(x, y - 3.35, z) - .52);
+    const hat = min(max(hypot(x, z) - .36, abs(y - 4.05) - .32), max(hypot(x, z) - .6, abs(y - 3.75) - .04));
+    const coal = min(hypot(x - .18, y - 3.48, z + .45) - .07, hypot(x + .18, y - 3.48, z + .45) - .07, hypot(x, y - 2.55, z + .74) - .08, hypot(x, y - 2.2, z + .75) - .08, hypot(x, y - 1.85, z + .66) - .08);
+    const nose = cap(x, y, z, [0, 3.33, -.5], [0, 3.28, -1.05], .02) - .06 * max(0, min(1, (z + 1.05) / .55));
+    const arms = min(cap(x, y, z, [.65, 2.5, 0], [1.6, 3.1, 0], .04), cap(x, y, z, [-.65, 2.5, 0], [-1.5, 2.9, .2], .04), cap(x, y, z, [1.35, 2.95, 0], [1.5, 3.35, 0], .03));
+    return [snow, hat, coal, nose, arms];
+  };
+  const ground = (x, y, z) => y - .04 * sin(x * 1.3) * sin(z * 1.1 + 1);
+  const sdf = (x, y, z) => min(ground(x, y, z), ...parts(x, y, z));
+  return RAY('snow' + V, 80, 32, [0, 2.7, -5.6], [0, 2.1, 0], 1.75, sdf, (p, n, d) => {
+    const q = parts(...p), g = ground(...p), m = min(...q), id = g < m ? 5 : q.indexOf(m), alb = [1, .12, .05, .6, .3, .5][id];
+    const dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * SOFT(sdf, p, L, 12);
+    return (.12 + .85 * dif) * alb + (id == 0 ? .08 : 0);
+  }, (d, x, y) => ((x * 7 + y * 17) % 29 == 0 ? .1 : 0));
+}
+
+const MEGA = [
+  { title: 'Still Life', w: 80, h: 32, lib: [RAMP, RAY, SOFT, STILL], desc: 'ray-marched sphere, torus and box with soft shadows and ambient occlusion', draw: (x, y, W, H, P, V) => STILL(V)[y][x] },
+  { title: 'Donut Mirror', w: 80, h: 32, lib: [RAMP, RAY, SOFT, MIRROR], desc: 'the donut, grown up: a spinning torus over a polished floor that reflects it', draw: (x, y, W, H, P, V) => MIRROR(V)[y][x] },
+  { title: 'Menger Sponge', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SPONGE], desc: 'a fractal cube with crosses cut through it twice over, ray-marched and lit', draw: (x, y, W, H, P, V) => SPONGE(V)[y][x] },
+  { title: 'Ringed Giant', w: 80, h: 32, lib: [RAMP, RINGS], desc: 'a gas giant with banded clouds, rings and their shadows, a moon and stars', draw: (x, y, W, H, P, V) => RINGS(V)[y][x] },
+  { title: 'Three Spheres', w: 80, h: 32, lib: [RAMP, SPHERES], desc: 'a classic ray tracer: a mirror ball, hard shadows and reflections of reflections', draw: (x, y, W, H, P, V) => SPHERES(V)[y][x] },
+  { title: 'Colonnade', w: 80, h: 32, lib: [RAMP, RAY, SOFT, HALL], desc: 'fluted columns marching into fog, their soft shadows raking the tiles', draw: (x, y, W, H, P, V) => HALL(V)[y][x] },
+  { title: 'Julia Bloom', w: 80, h: 32, lib: [RAMP, JULIA], desc: 'a Julia set in full bloom, 200 iterations of smooth escape-time shading', draw: (x, y, W, H, P, V) => JULIA(V)[y][x] },
+  { title: 'Snowman', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SNOWMAN], desc: 'a ray-marched snowman: coal eyes, carrot nose, top hat, soft shadows on the snow', draw: (x, y, W, H, P, V) => SNOWMAN(V)[y][x] },
+];
+
+
+export const STANDARD = { easy: EASY, medium: MEDIUM, hard: HARD, mega: MEGA };
+export const TIERS = ['easy', 'medium', 'hard', 'mega'];
+/** Code budget per tier in golf chars (whitespace and comments are free). null = only the global MAX_CODE.
+ *  A pool item may override its tier's budget with its own `budget` field (the ART set in medium uses 1000). */
+export const BUDGET = { easy: null, medium: 400, hard: 1000, mega: null };
+export const budgetFor = (item, tier) => (item.budget !== undefined ? item.budget : BUDGET[tier]);
 
 /** A runnable reference solution: helper functions, the palette if used, then draw. */
 function refSrc(draw, lib = [], pal, v) {
@@ -567,7 +1023,7 @@ export function standardFor(dateStr, tierIdx) {
 /**
  * Get a playable puzzle by id.
  *   advent-2026-07
- *   daily-2027-01-04-2   (tier 1..3)
+ *   daily-2027-01-04-2   (tier 1..4: easy, medium, hard, mega)
  */
 export function getPuzzle(id) {
   let m = /^advent-(\d{4})-(\d{2})$/.exec(id || '');
@@ -600,14 +1056,14 @@ export function getPuzzle(id) {
       draw: (x, y) => L.rows[y][x], src: L.solution, budget: L.budget,
     };
   }
-  m = /^daily-(\d{4}-\d{2}-\d{2})-([123])$/.exec(id || '');
+  m = /^daily-(\d{4}-\d{2}-\d{2})-([1234])$/.exec(id || '');
   if (m && m[1] >= LAUNCH) {
     const s = standardFor(m[1], +m[2] - 1);
     return {
       id, kind: 'daily', tier: s.tier, title: s.title, hint: '', w: s.w, h: s.h, date: m[1], festive: false,
-      desc: s.desc || { easy: 'one rule · one character', medium: 'a picture in slope characters', hard: 'ascii art' }[s.tier],
+      desc: s.desc || { easy: 'one rule · one character', medium: 'a picture in slope characters', hard: 'ascii art', mega: 'the boss picture: no budget, no mercy' }[s.tier],
       label: `${m[1]} · ${s.tier}`, palette: s.palette,
-      draw: (x, y, W, H) => s.draw(x, y, W, H, s.palette, s.v), src: refSrc(s.draw, s.lib, s.palette, s.v), v: s.v, budget: BUDGET[s.tier],
+      draw: (x, y, W, H) => s.draw(x, y, W, H, s.palette, s.v), src: refSrc(s.draw, s.lib, s.palette, s.v), v: s.v, budget: budgetFor(s, s.tier),
     };
   }
   return null;
@@ -619,5 +1075,5 @@ export function todaysIds(dateStr) {
     const n = +dateStr.slice(8);
     return [`advent-${ADVENT_YEAR}-${String(n).padStart(2, '0')}`];
   }
-  return [1, 2, 3].map((t) => `daily-${dateStr}-${t}`);
+  return TIERS.map((_, t) => `daily-${dateStr}-${t + 1}`);
 }

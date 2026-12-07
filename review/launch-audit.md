@@ -66,13 +66,18 @@ Tested end to end in the browser as two players (alice and bob): invite link →
 
 ## Daily difficulty
 
-See the puzzle section at the end (filled in when the new pools land).
+- **Easy**: unchanged (12).
+- **Medium**: the old medium set plus the old hard set (24); the moved pictures keep their 1000-char budget.
+- **Hard**: a new pool of 12 at 64x24–28, combining line art, shading, 3D, fractals and reflections; budget 1000: Moonlit Castle, Iso City, Mandelbrot, Sphere & Shadow, Icosahedron, Mountain Range, Ferris Wheel, Steam Train, Chess Pieces, Torus Knot, Ocean Sunset, Clockwork.
+- **MEGA** (4th daily, always open, no budget beyond the 5000 limit): 8 at 80x32: Still Life, Donut Mirror, Menger Sponge, Ringed Giant, Three Spheres, Colonnade, Julia Bloom, Snowman. Gold card on the classic home.
+- Every target comes from a reference `draw`, so all are solvable; render time per grid is under 50 ms. Tests cover 4 tiers, per-item budgets, render speed, and no repeats within 5 weeks.
+- Note: this changes today's medium and hard pictures for anyone mid-puzzle when it ships.
 
 ## Launch readiness
 
 | Area | Status |
 |---|---|
-| Tests | see end of file |
+| Tests | `npm test`: 23/23 pass |
 | Console errors | none from the app on any page (only the expected 400s while testing bad input) |
 | Security | no `innerHTML` anywhere; strict CSP (`_headers` + meta); player code in a worker / sandboxed iframe; all API input validated and rate limited; admin key compared in constant time; no secrets in the repo |
 | Privacy / consent | no analytics, no cookies, no third-party requests, so no consent banner is needed. Privacy page updated |
