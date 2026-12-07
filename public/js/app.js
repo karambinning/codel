@@ -1,19 +1,19 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zg';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zg';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zg';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zg';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zg';
-import { NEWS } from './news.js?v=20261207zg';
-import { FEATURED, featuredById } from './featured.js?v=20261207zg';
-import { music } from './music.js?v=20261207zg';
-import { weekKey, themeFor } from './weekly.js?v=20261207zg';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zg';
-import { ERAS, HITS } from './history.js?v=20261207zg';
-import { DEEP } from './history-deep.js?v=20261207zg';
-import { TRY } from './tryit.js?v=20261207zg';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zg';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zg';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zh';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zh';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zh';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zh';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zh';
+import { NEWS } from './news.js?v=20261207zh';
+import { FEATURED, featuredById } from './featured.js?v=20261207zh';
+import { music } from './music.js?v=20261207zh';
+import { weekKey, themeFor } from './weekly.js?v=20261207zh';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zh';
+import { ERAS, HITS } from './history.js?v=20261207zh';
+import { DEEP } from './history-deep.js?v=20261207zh';
+import { TRY } from './tryit.js?v=20261207zh';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zh';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zh';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -3130,7 +3130,83 @@ function crashView(e) {
 }
 let lastNotice = 0;
 addEventListener('unhandledrejection', (ev) => { console.error(ev.reason); if (Date.now() - lastNotice > 8000) { lastNotice = Date.now(); try { toast('network hiccup: some online features may be offline'); } catch (e) { /* ignore */ } } });
-function route() { try { routeInner(); } catch (e) { crashView(e); } }
+function route() { try { routeInner(); } catch (e) { crashView(e); } fitGuardSoon(); }
+
+/* ---------- one page on any screen ----------
+   1) sizeShell: the app shell takes the real visible size (visualViewport when the browser has one), not 100dvh,
+      which Safari can get wrong with its toolbars, tab bar or zoom. --vh / --vw are 1% of that box.
+   2) fitGuard: after every layout, if anything still pokes out of the window, step the whole app down a little
+      (zoom 1 → .94 → .88 → .82 → .76) until it fits. A last safety net, so no page ever scrolls.
+   3) ?fit in the URL shows a small readout of the real sizes, for bug reports from any browser. */
+const ZOOMS = [1, 0.94, 0.88, 0.82, 0.76];
+let zoomAt = 0, guardT = 0, lastShell = '', mutT = 0;
+function shellSize() {
+  const de = document.documentElement, vv = window.visualViewport;
+  let w = innerWidth, hh = innerHeight;
+  if (de.clientWidth) w = Math.min(w, de.clientWidth);
+  if (de.clientHeight) hh = Math.min(hh, de.clientHeight);
+  if (vv && vv.scale <= 1.01) { w = Math.min(w, vv.width); hh = Math.min(hh, vv.height); }
+  return [Math.floor(w), Math.floor(hh)];
+}
+function sizeShell() {
+  const [w, hh] = shellSize(), de = document.documentElement, key = `${w}x${hh}`;
+  if (key === lastShell) return false;
+  lastShell = key;
+  de.style.setProperty('--app-w', `${w}px`); de.style.setProperty('--app-h', `${hh}px`);
+  de.style.setProperty('--vw', `${w / 100}px`); de.style.setProperty('--vh', `${hh / 100}px`);
+  return true;
+}
+function overflowing() {
+  const de = document.documentElement, b = document.body, [, hh] = shellSize();
+  if (b.classList.contains('doc-page') || b.classList.contains('wall')) return false;
+  if (de.scrollHeight > de.clientHeight + 1 || de.scrollWidth > de.clientWidth + 1) return true;
+  const foot = $('.foot'), m = $('#main');
+  if (foot && foot.getBoundingClientRect().bottom > hh + 1) return true;
+  if (!m) return false;
+  if (m.scrollHeight > m.clientHeight + 2) return true;
+  // panels inside the page that would need scrolling (editors, logs and opened "deep" text may scroll)
+  for (const el of m.querySelectorAll('.win-body, .page, .vspanel, .tabbox, .gallery')) {
+    if (!el.offsetParent || el.closest('.hvleft.deep, .stdout')) continue;
+    if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 2) return true;
+  }
+  return false;
+}
+function setZoom(i) { zoomAt = i; document.documentElement.style.setProperty('--z', String(ZOOMS[i])); }
+const frames2 = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+let guardRun = 0;
+async function fitGuard(keep) {
+  const id = ++guardRun;
+  sizeShell();
+  if (!keep) { setZoom(0); await frames2(); } // fitted panels re-fit a frame after a size change: measure after that
+  for (let i = zoomAt + 1; i < ZOOMS.length && id === guardRun && overflowing(); i++) { setZoom(i); await frames2(); }
+  if (fitDbg) showFitDbg();
+}
+let guardLate = [];
+function fitGuardSoon() {
+  cancelAnimationFrame(guardT); guardLate.forEach(clearTimeout);
+  guardT = requestAnimationFrame(() => fitGuard());
+  // content that arrives later (fonts, lists from the server, pictures) gets another look
+  guardLate = [250, 700, 1400, 2500].map((ms) => setTimeout(() => { if (overflowing()) fitGuard(true); }, ms));
+}
+const fitDbg = /[?&]fit\b/.test(location.search) || /[?&]fit\b/.test(location.hash);
+if (fitDbg) window.codelFit = { fitGuard, overflowing, shellSize, zoom: () => ZOOMS[zoomAt] };
+function showFitDbg() {
+  let el = $('#fitdbg');
+  if (!el) { el = h('div', { id: 'fitdbg', 'aria-hidden': 'true' }); document.body.append(el); }
+  const de = document.documentElement, vv = window.visualViewport, br = document.body.getBoundingClientRect(), fb = $('.foot')?.getBoundingClientRect().bottom;
+  const mq = [380, 560, 700, 760, 900, 1000, 1040, 1250, 1500].filter((q) => matchMedia(`(max-width: ${q}px)`).matches).map((q) => `≤${q}`).join(' ');
+  el.textContent = `inner     ${innerWidth} x ${innerHeight}\nvisualVP  ${vv ? `${Math.round(vv.width)} x ${Math.round(vv.height)} @${vv.scale.toFixed(2)}` : 'n/a'}\nshell     ${lastShell}  zoom ${ZOOMS[zoomAt]}\ndpr       ${devicePixelRatio}\nhtml      scroll ${de.scrollWidth} x ${de.scrollHeight} / client ${de.clientWidth} x ${de.clientHeight}\nbody      ${Math.round(br.width)} x ${Math.round(br.height)}\nfooter    bottom ${Math.round(fb ?? 0)}\nmedia     ${mq || '(wide)'}\n${navigator.userAgent.slice(0, 60)}`;
+}
+{
+  const onSize = () => { if (sizeShell()) fitGuardSoon(); else if (fitDbg) showFitDbg(); };
+  addEventListener('resize', onSize); addEventListener('orientationchange', onSize);
+  document.addEventListener('fullscreenchange', onSize); document.addEventListener('webkitfullscreenchange', onSize);
+  if (window.visualViewport) { visualViewport.addEventListener('resize', onSize); visualViewport.addEventListener('scroll', onSize); }
+  sizeShell();
+  // content that changes later (fonts, a list loading, a panel opening) only ever steps the size down
+  document.fonts?.ready.then(fitGuardSoon);
+  new MutationObserver(() => { clearTimeout(mutT); mutT = setTimeout(() => { if (overflowing()) fitGuard(true); }, 250); }).observe($('#main') || document.body, { childList: true, subtree: true });
+}
 function routeInner() {
   cleanup.forEach((f) => { try { f(); } catch (e) { /* ignore */ } }); cleanup = [];
   closeRes();

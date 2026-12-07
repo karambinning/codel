@@ -10,10 +10,20 @@ import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 
 const BASE = (process.argv[2] || 'http://localhost:8790').replace(/\/$/, '');
-const SIZES = [[375, 667], [390, 844], [768, 1024], [720, 900], [1000, 800], [1280, 720], [1280, 800], [1366, 768], [1440, 900], [1536, 864], [1920, 1080]];
+// [width, height, browser zoom]. Zoom z is emulated the way the browser does it: a CSS viewport of w/z x h/z
+// at devicePixelRatio z. Includes phones (portrait and landscape), an iPad split view, laptops at full screen
+// and with toolbars (short and wide), and 110/125/150% zoom.
+const ALL = [[375, 667], [390, 844], [844, 390], [507, 1024], [768, 1024], [720, 900], [1000, 800], [1000, 570],
+  [1280, 720], [1280, 800], [1280, 650], [1366, 768], [1440, 900], [1440, 780], [1470, 919], [1512, 945], [1512, 860],
+  [1536, 864], [1728, 1080], [1728, 1000], [1920, 1080], [1920, 950],
+  [1512, 945, 1.1], [1440, 900, 1.25], [1920, 1080, 1.25], [1440, 900, 1.5], [1920, 1080, 1.5]];
+const SIZES = process.env.SIZES ? ALL.filter((s) => process.env.SIZES.split(',').includes(`${s[0]}x${s[1]}${s[2] ? `@${s[2]}` : ''}`)) : process.env.QUICK ? ALL.filter((s, i) => i % 3 === 0) : ALL;
 // Views that should fit on one screen (both editions: advent home and classic). Privacy and terms are long-form and exempt.
-const VIEWS = (process.env.VIEWS || '/,/classic,/learn,/studio,/gallery,/stats,/history,/zen,/shop,/profile,/versus,/campaign,/play/daily-2026-12-07-1,/play/daily-2026-12-07-4,/play/advent-2026-07,/art/f-matrix')
+// A view can end in !help (open the help dialog), !book (open the studio code book) or !run (run the starter
+// code so the result terminal shows): every state has to fit, not only the first screen.
+const VIEWS = (process.env.VIEWS || '/,/classic,/learn,/studio,/gallery,/stats,/history,/zen,/shop,/profile,/versus,/campaign,/play/daily-2026-12-07-1,/play/daily-2026-12-07-4,/play/advent-2026-07,/art/f-matrix,/!help,/studio!book,/play/daily-2026-12-07-2!run')
   .split(',');
+const TABS = Number(process.env.TABS || 4);
 const SLACK = 2; // px of rounding we ignore
 
 function findChrome() {
@@ -45,6 +55,16 @@ const MEASURE = `(() => {
   if (se.scrollHeight > vh + S) out.push('page +' + (se.scrollHeight - vh) + 'px tall');
   if (se.scrollWidth > se.clientWidth + S) out.push('page +' + (se.scrollWidth - se.clientWidth) + 'px wide');
   if (document.body.scrollWidth > document.body.clientWidth + S) out.push('body +' + (document.body.scrollWidth - document.body.clientWidth) + 'px wide');
+  const foot = document.querySelector('.foot');
+  if (foot) { const fb = foot.getBoundingClientRect().bottom; if (fb > vh + 1) out.push('footer bottom ' + Math.round(fb) + ' > ' + vh); }
+  // an open dialog must sit inside the window and not scroll sideways
+  for (const dl of document.querySelectorAll('dialog[open]')) {
+    const r = dl.getBoundingClientRect();
+    if (r.bottom > vh + 1 || r.right > vw + 1 || r.top < -1 || r.left < -1) out.push('dialog runs off screen (' + Math.round(r.left) + ',' + Math.round(r.top) + ' → ' + Math.round(r.right) + ',' + Math.round(r.bottom) + ')');
+    for (const el of dl.querySelectorAll('*')) if (el.scrollWidth > el.clientWidth + S && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) { out.push('dialog scrolls sideways: ' + (el.className || el.tagName)); break; }
+  }
+  const z = getComputedStyle(document.documentElement).getPropertyValue('--z').trim();
+  if (z && z !== '1') out.push('~scaled to ' + z + ' by the fit guard');
   // top nav: every tab shown in full, or folded into the menu
   const nav = document.getElementById('mainNav'), bar = document.querySelector('.bar');
   if (nav && nav.offsetParent && nav.scrollWidth > nav.clientWidth + 1) out.push('nav tabs cut off by ' + (nav.scrollWidth - nav.clientWidth) + 'px');
@@ -81,33 +101,44 @@ try {
   ws = new WebSocket(ver.webSocketDebuggerUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   ws.onmessage = (m) => { const d = JSON.parse(m.data); const w = waiting.get(d.id); if (w) { waiting.delete(d.id); d.error ? w.rej(new Error(d.error.message)) : w.res(d.result); } };
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const S = (m, p) => send(m, p, sessionId);
-  await S('Page.enable'); await S('Runtime.enable');
-  // music off before any page script runs (standing rule: every tab we drive is muted)
-  await S('Page.addScriptToEvaluateOnNewDocument', { source: `try { const k='codel:v1', s=JSON.parse(localStorage.getItem(k)||'{}'); s.music=0; localStorage.setItem(k, JSON.stringify(s)); } catch (e) {}` });
-  let bad = 0;
-  for (const [w, h] of SIZES) {
-    await S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 768 });
-    for (const v of VIEWS) {
-      await S('Page.navigate', { url: `${BASE}/#${v}` });
-      await sleep(900);
+  const jobs = SIZES.flatMap(([w, h, z = 1]) => VIEWS.map((v) => ({ w, h, z, v })));
+  let bad = 0, scaled = 0;
+  async function worker() {
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    const S = (m, p) => send(m, p, sessionId);
+    await S('Page.enable'); await S('Runtime.enable');
+    // music off before any page script runs (standing rule: every tab we drive is muted)
+    await S('Page.addScriptToEvaluateOnNewDocument', { source: `try { const k='codel:v1', s=JSON.parse(localStorage.getItem(k)||'{}'); s.music=0; s.seenHelp=1; localStorage.setItem(k, JSON.stringify(s)); } catch (e) {}` });
+    for (let job; (job = jobs.shift());) {
+      const { w, h, z, v } = job, [route, state] = v.split('!');
+      const cw = Math.round(w / z), chh = Math.round(h / z);
+      await S('Emulation.setDeviceMetricsOverride', { width: cw, height: chh, deviceScaleFactor: z, mobile: cw < 768 });
+      await S('Page.navigate', { url: `${BASE}/#${route}` });
+      await sleep(700);
       await S('Runtime.evaluate', { expression: 'location.reload()' }); // fresh layout at this size
-      await sleep(1100);
-      // wait for anything still loading (gallery, boards) so we measure the finished page
+      await sleep(1000);
       for (let i = 0; i < 30; i++) {
         const busy = (await S('Runtime.evaluate', { expression: `!!document.querySelector('main .loading')`, returnByValue: true })).result.value;
         if (!busy) break; await sleep(200);
-        if (i === 29) console.log(`  (${w}x${h} ${v} still loading after 6s)`);
       }
-      await sleep(300);
+      if (state === 'help') await S('Runtime.evaluate', { expression: `document.getElementById('helpBtn')?.click()` });
+      if (state === 'book') await S('Runtime.evaluate', { expression: `document.querySelector('.cbbtn')?.click()` });
+      if (state === 'run') await S('Runtime.evaluate', { expression: `[...document.querySelectorAll('main .abtn.pri')].find((b) => /RUN/.test(b.textContent))?.click()` });
+      await sleep(state ? 1600 : 900); // let the fit guard settle
       const r = (await S('Runtime.evaluate', { expression: MEASURE, returnByValue: true })).result.value || ['(could not measure)'];
-      if (r.length) { bad++; console.log(`✖ ${w}x${h} ${v}: ${r.join('; ')}`); }
-      else if (process.env.VERBOSE) console.log(`✔ ${w}x${h} ${v}`);
+      const label = `${w}x${h}${z !== 1 ? ` @${Math.round(z * 100)}%` : ''} ${v}`;
+      const hard = r.filter((x) => !x.startsWith('~'));
+      if (r.length > hard.length) scaled++;
+      if (hard.length) { bad++; console.log(`✖ ${label}: ${r.join('; ')}`); }
+      else if (r.length) console.log(`~ ${label}: ${r.join('; ')}`);
+      else if (process.env.VERBOSE) console.log(`✔ ${label}`);
     }
   }
-  console.log(bad ? `\n${bad} view/size pairs need scrolling` : `\nall ${SIZES.length * VIEWS.length} view/size pairs fit on one screen`);
+  const total = jobs.length;
+  await Promise.all(Array.from({ length: TABS }, worker));
+  if (scaled) console.log(`\n${scaled} pairs only fit after the guard scaled them down a little (listed with ~)`);
+  console.log(bad ? `\n${bad} of ${total} view/size pairs need scrolling` : `\nall ${total} view/size pairs fit on one screen`);
   process.exitCode = bad ? 1 : 0;
 } catch (e) { console.error(e.message); process.exitCode = 2; }
 finally { try { ws && ws.close(); } catch (e) { /* ignore */ } chrome.kill(); }
