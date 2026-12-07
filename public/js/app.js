@@ -1,16 +1,16 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207g';
-import { startPlasma, compileFormula } from './bg.js?v=20261207g';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207g';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207g';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW } from './meta.js?v=20261207g';
-import { NEWS } from './news.js?v=20261207g';
-import { FEATURED, featuredById } from './featured.js?v=20261207g';
-import { music } from './music.js?v=20261207g';
-import { weekKey, themeFor } from './weekly.js?v=20261207g';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207g';
-import { ERAS, HITS } from './history.js?v=20261207g';
-import { encodeWall, decodeWall } from './wall.js?v=20261207g';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207i';
+import { startPlasma, compileFormula } from './bg.js?v=20261207i';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207i';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207i';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207i';
+import { NEWS } from './news.js?v=20261207i';
+import { FEATURED, featuredById } from './featured.js?v=20261207i';
+import { music } from './music.js?v=20261207i';
+import { weekKey, themeFor } from './weekly.js?v=20261207i';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207i';
+import { ERAS, HITS } from './history.js?v=20261207i';
+import { encodeWall, decodeWall } from './wall.js?v=20261207i';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -780,25 +780,20 @@ function playView(id) {
   const showYours = (rows, marks) => setY(gridEl(rows, { marks }));
   let setY = null;
 
-  // --- score
-  const big = h('pre', { class: 'bigscore', 'aria-hidden': 'true' });
-  const pctTxt = h('span', { class: 'acc', text: '' });
+  // --- score: two traffic-light lamps (visual, code)
+  const vLamp = lamp('visual accuracy'), cLamp = lamp('code accuracy');
   const tierTxt = h('span', { class: 'tier' });
-  const meter = h('pre', { class: 'meter' });
   const tiers = h('div', { class: 'tiers', text: (festive ? TIERS_FESTIVE : TIERS_STANDARD).slice().reverse().map(([m, n]) => n.toLowerCase()).join(' > ') });
-  const codeTxt = h('div', { class: 'small codeacc' });
-  const scoreWin = win('SCORE', h('div', { class: 'scorebox' }, big, h('div', { style: null }, h('div', {}, h('span', { class: 'muted', text: 'visual ' }), pctTxt, ' ', tierTxt), meter, codeTxt, tiers)), { right: 'best run counts' });
+  const codeTxt = h('div', { class: 'small muted codeacc' });
+  const scoreWin = win('SCORE', h('div', { class: 'lamps' }, vLamp.el, cLamp.el, h('div', { class: 'small' }, tierTxt), codeTxt, tiers), { right: 'best run counts' });
   const paintCode = () => {
     const c = codePct(p, pr), par = parOf(p);
-    codeTxt.replaceChildren(h('span', { class: 'muted', text: 'code ' }), h('b', { class: 'acc2', text: pr.runs.length && c != null ? `${c}%` : '--' }),
-      h('span', { class: 'muted', text: pr.runs.length && c != null ? `  ${codeLine(p, pr)}` : `  par ${par || '?'} chars · fewer runs is better` }));
+    cLamp.set(pr.runs.length && c != null ? c : null);
+    codeTxt.textContent = pr.runs.length && c != null ? codeLine(p, pr) : `par ${par || '?'} chars · fewer runs is better`;
   };
   const paintScore = (pct, animate) => {
-    const fmt = (v) => bigText(`${v}%`);
-    if (animate) countUp(big, 0, pct, 650, fmt); else big.textContent = fmt(pct);
-    pctTxt.textContent = `${pct}%`;
+    if (!pr.runs.length && !pr.best) vLamp.set(null); else if (animate) tweenLamp(vLamp, pct); else vLamp.set(pct);
     tierTxt.textContent = pr.runs.length ? tierName(pct, festive) : 'NO RUNS YET';
-    meter.textContent = `[${bar(pct, 24)}]`;
     paintCode();
   };
 
@@ -808,10 +803,17 @@ function playView(id) {
   const charsEl = h('span', { class: 'muted small chars', text: charTxt(pr.code) });
   const runBtn = btn('RUN', () => run(), { primary: true, title: 'Run (Ctrl/Cmd + Enter)' });
   const finBtn = btn('SUBMIT BEST', () => finish(true), { title: 'Lock in your best run now' });
-  const resBtn = btn('RESULTS', () => showResult(), {});
+  const resBtn = btn('results', () => showResult(), { title: 'Open the result screen again' });
+  const nextBtn = btn('next ▶', () => { const t = nextTarget(p); location.hash = t.href; }, { primary: true, title: 'Go on (N)' });
+  const nKey = (e) => {
+    if (e.key !== 'n' && e.key !== 'N') return;
+    if (e.target.closest?.('textarea, input, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey || $('dialog[open]') || !finished()) return;
+    e.preventDefault(); location.hash = nextTarget(p).href;
+  };
+  addEventListener('keydown', nKey); onCleanup(() => removeEventListener('keydown', nKey));
   const hintBtn = btn('hint', () => { log(`hint: ${p.hint || 'Look at which cells are inked. Find the rule.'}`, 'you'); }, {});
   const resetBtn = btn('reset', () => { ed.set(starter(p)); pr.code = ed.ta.value; save(); toast('code reset to the starter'); }, {});
-  const actions = h('div', { class: 'actions' }, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, h('span', { style: null }), charsEl);
+  const actions = h('div', { class: 'actions' }, nextBtn, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, h('span', { style: null }), charsEl);
   const edWin = win('DRAW.JS', [ed.box, ed.syms, actions], { cls: 'flex', right: '⌘/ctrl + enter = run' });
 
   // --- stdout
@@ -828,6 +830,9 @@ function playView(id) {
     runsBox.replaceChildren(runsEl(pr.runs, festive));
     finBtn.classList.toggle('hidden', finished() || !pr.runs.length);
     resBtn.classList.toggle('hidden', !finished());
+    nextBtn.classList.toggle('hidden', !finished());
+    if (finished()) nextBtn.querySelector('.bl').textContent = nextTarget(p).label;
+    runBtn.classList.toggle('pri', !finished());
     const left = MAX_RUNS - pr.runs.length;
     runBtn.querySelector('.bl').textContent = finished() ? 'RUN (practice)' : `RUN ${left}/${MAX_RUNS}`;
     setStatus(`${p.label} · ${finished() ? `done · best ${pr.best}%` : `${left} runs left`} · ${countChars(ed.ta.value)} chars`);
@@ -898,6 +903,42 @@ function playView(id) {
   onCleanup(() => { pr.code = ed.ta.value; save(); });
 }
 
+/* ---------- traffic lights: every score reads red (low) · amber (getting there) · green (clears) · glowing green (perfect) ---------- */
+const TL_WORD = { red: 'low', amber: 'getting there', green: 'clear', perfect: 'perfect' };
+const tlOf = (v) => (v == null ? 'none' : v >= 100 ? 'perfect' : v >= CLEAR ? 'green' : v >= 50 ? 'amber' : 'red');
+const reduceMo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** A score as three ascii lamps ( ● ● ● ), the number, a ▮▮▮▯▯ meter and a word, so colour is never the only signal. */
+function lamp(label, size = '') {
+  const lights = h('span', { class: 'tlights', 'aria-hidden': 'true' }, ...['r', 'a', 'g'].map((k) => h('span', { class: `tl tl${k}`, text: '●' })));
+  const num = h('b', { class: 'tlnum' }), meter = h('span', { class: 'tlmeter', 'aria-hidden': 'true' }), word = h('span', { class: 'tlword' });
+  const el = h('div', { class: `lamp ${size}`, role: 'img' }, h('div', { class: 'tlhead' }, h('span', { text: label }), lights), h('div', { class: 'tlrow' }, num, meter, word));
+  const set = (v) => {
+    const c = tlOf(v), n = v == null ? 0 : Math.max(0, Math.min(10, Math.round(v / 10)));
+    el.className = `lamp ${size} tl-${c}`;
+    num.textContent = v == null ? '--' : `${v}%`;
+    meter.textContent = '▮'.repeat(n) + '▯'.repeat(10 - n);
+    word.textContent = v == null ? 'no runs yet' : TL_WORD[c];
+    el.setAttribute('aria-label', v == null ? `${label}: no score yet` : `${label} ${v}%: ${c === 'perfect' ? 'green, perfect' : `${c}, ${TL_WORD[c]}`}`);
+  };
+  set(null);
+  return { el, set };
+}
+/** Count a lamp up to its score (the lamps change colour as it climbs). Resolves when done or skipped. */
+function tweenLamp(l, to, ms = 700, skipped = () => false) {
+  if (to == null) { l.set(null); return Promise.resolve(); }
+  if (reduceMo() || skipped()) { l.set(to); return Promise.resolve(); }
+  return new Promise((res) => {
+    const t0 = performance.now();
+    const tick = (now) => {
+      const k = Math.min(1, (now - t0) / ms);
+      if (skipped() || k >= 1) { l.set(to); return res(); }
+      l.set(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
 /* ---------- the two scores: visual accuracy (how right the picture is) and code accuracy (how well it is made) ---------- */
 /** Par: the character count to beat. The reference solution, or in versus the friend's own code. */
 const parOf = (p) => (p.kind === 'versus' ? +p.made || 0 : p.src ? countChars(p.src) : 0);
@@ -931,22 +972,19 @@ function histEl(stats, mine) {
   });
   return h('div', { class: 'hist' }, ...lines);
 }
-function nextLink(p) {
-  if (p.kind === 'campaign') {
-    const nx = CAMPAIGN.find((c) => c.n === p.n + 1);
-    return nx && levelOpen(store, nx.n) ? btn(`level ${nx.n}`, () => { closeRes(); location.hash = `#/play/${campaignId(nx.n)}`; }, { primary: true }) : btn('campaign', () => { closeRes(); location.hash = '#/campaign'; });
-  }
-  if (p.kind === 'lesson') {
-    const nx = LESSONS.find((c) => c.n === p.n + 1);
-    return nx && lessonOpen(store, nx.n) ? btn(`lesson ${nx.n}`, () => { closeRes(); location.hash = `#/play/${lessonId(nx.n)}`; }, { primary: true }) : btn('learn', () => { closeRes(); location.hash = '#/learn'; });
-  }
+/** Where "next" goes from a puzzle: the next lesson, level, door or tier, or back to its list. */
+function nextTarget(p) {
+  if (p.kind === 'campaign') { const nx = CAMPAIGN.find((c) => c.n === p.n + 1); return nx && levelOpen(store, nx.n) ? { label: `level ${nx.n} ▶`, href: `#/play/${campaignId(nx.n)}` } : { label: 'campaign ▶', href: '#/campaign' }; }
+  if (p.kind === 'lesson') { const nx = LESSONS.find((c) => c.n === p.n + 1); return nx && lessonOpen(store, nx.n) ? { label: `lesson ${nx.n} ▶`, href: `#/play/${lessonId(nx.n)}` } : { label: 'learn ▶', href: '#/learn' }; }
   if (p.kind === 'advent') {
     const nx = ADVENT.find((d) => d.n > p.n && doorOpen(d.n) && !store.progress[adventId(d.n)]?.done) || ADVENT.find((d) => doorOpen(d.n) && !store.progress[adventId(d.n)]?.done);
-    return nx ? btn(`door ${nx.n}`, () => { closeRes(); location.hash = `#/play/${adventId(nx.n)}`; }) : btn('calendar', () => { closeRes(); location.hash = '#/'; });
+    return nx ? { label: `door ${nx.n} ▶`, href: `#/play/${adventId(nx.n)}` } : { label: 'calendar ▶', href: '#/' };
   }
+  if (p.kind === 'versus') return { label: 'friends ▶', href: '#/versus/friends' };
   const nx = classicIds(p.date).find((id) => id !== p.id && !store.progress[id]?.done);
-  return nx ? btn('next puzzle', () => { closeRes(); location.hash = `#/play/${nx}`; }) : btn('classic', () => { closeRes(); location.hash = '#/classic'; });
+  return nx ? { label: `${getPuzzle(nx)?.tier || 'next'} ▶`, href: `#/play/${nx}` } : { label: 'classic ▶', href: '#/classic' };
 }
+function nextLink(p) { const t = nextTarget(p); return btn(t.label, () => { closeRes(); location.hash = t.href; }, { primary: true, title: 'Next (N)' }); }
 const closeRes = () => { const d = $('#resDlg'); if (d.open) d.close(); };
 function challengeUrl(p, pr) {
   const nick = (store.nick || 'a friend').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16) || 'friend';
@@ -964,24 +1002,18 @@ function versusEl(p, pr) {
 }
 function resultDialog(p, pr) {
   if (p.kind === 'versus') return vsResultDialog(p, pr);
-  const dlg = $('#resDlg'), body = $('#resBody');
-  const text = shareText(p, pr), animate = !dlg.open, cp = codePct(p, pr);
-  const big = h('pre', { class: 'bigscore', 'aria-label': `visual accuracy ${pr.best}%`, text: bigText(`${animate ? 0 : pr.best}%`) });
-  big.style.fontSize = '10px';
-  const bigC = h('pre', { class: 'bigscore acc2', 'aria-label': `code accuracy ${cp ?? 0}%`, text: bigText(`${animate || cp == null ? 0 : cp}%`) });
-  bigC.style.fontSize = '10px';
-  const pic = h('div', { class: 'respic' });
-  const s = pr.stats;
+  const text = shareText(p, pr), cp = codePct(p, pr), s = pr.stats;
   const camp = p.kind === 'campaign' || p.kind === 'lesson', isLesson = p.kind === 'lesson';
   const again = () => { pr.runs = []; pr.done = false; save(); closeRes(); route(); };
+  const bits = puzzleBits(p.id, pr), par = parOf(p), n = countChars(pr.bestCode || '');
   const global = camp
     ? (pr.best >= CLEAR
-      ? h('div', {}, h('p', { class: 'acc3', text: `${isLesson ? 'lesson' : 'level'} cleared! +${isLesson ? 15 + (pr.best === 100 ? 5 : 0) : 25 + Math.floor(p.n / 2) + (pr.best === 100 ? 10 : 0)} ${BIT} bits` }),
+      ? h('div', {}, h('p', { class: 'tlt-green', text: `${isLesson ? 'lesson' : 'level'} cleared!` }),
         isLesson ? h('p', { class: 'small', text: p.n === LESSONS.length ? 'that was the last beta lesson. you are ready for the campaign!' : `lesson ${p.n + 1} is open.` })
           : p.n === 10 ? h('p', { class: 'acc2', text: 'chapter 1 cleared: arcade song, an avatar, a title and a badge unlocked. see your profile.' })
           : h('p', { class: 'small', text: p.n % 10 === 0 ? `boss beaten! chapter ${p.chapter + 1} is open.` : `level ${p.n + 1} is open.` }),
         pr.best < 100 ? btn('go for 100%', again) : '')
-      : h('div', {}, h('p', { class: 'acc', text: `${CLEAR}% clears the level. so close!` }), h('p', { class: 'small', text: 'read the lesson and the hint, then go again.' }), btn('try again', again, { primary: true })))
+      : h('div', {}, h('p', { class: 'tlt-amber', text: `${CLEAR}% clears it. so close!` }), h('p', { class: 'small', text: 'read the lesson and the hint, then go again.' }), btn('try again', again, { primary: true })))
     : API_OFF
     ? h('p', { class: 'muted small', text: 'global board is offline on this mirror.' })
     : pr.statsErr ? h('p', { class: 'muted small', text: pr.statsErr === 'puzzle not open yet' ? 'this door is not open worldwide yet, so it is not on the global board.' : `global board unavailable (${pr.statsErr}). your score is saved on this device.` })
@@ -991,52 +1023,89 @@ function resultDialog(p, pr) {
         store.srvStreak ? h('p', { class: 'small acc3', text: `global streak: ${store.srvStreak.streak} day${store.srvStreak.streak === 1 ? '' : 's'} · best ${store.srvStreak.best}` }) : '',
         histEl(s, pr.best),
         s.top && s.top.length ? h('div', { class: 'tbl' }, h('div', { class: 'acc', text: 'shortest perfect solutions' }), ...s.top.slice(0, 5).map((r, i) => h('div', { text: `${i + 1}. ${r.nick.padEnd(16)} ${String(r.chars).padStart(4)} chars  ${r.runs} runs` }))) : '');
-  const inner = h('div', {},
-    h('div', { class: 'res-grid' },
-      h('div', {},
-        pic,
-        h('div', { class: 'scores2' },
-          h('div', { class: 'scorebox rv rv1' }, h('div', {}, h('div', { class: 'muted small', text: 'VISUAL ACCURACY' }), big), h('div', {}, h('div', { class: 'tier', text: tierName(pr.best, p.festive) }), runsEl(pr.runs, p.festive))),
-          h('div', { class: 'scorebox rv rv2' }, h('div', {}, h('div', { class: 'muted small', text: 'CODE ACCURACY' }), bigC), h('div', { class: 'small muted', text: codeLine(p, pr) }))),
-        h('div', { class: 'rv rv3' }, versusEl(p, pr),
-        h('pre', { class: 'share-pre', text: text }),
-        h('div', { class: 'row' }, btn('SHARE', () => doShare(text), { primary: true }), btn('share video', (e) => shareVideo(p, pr, e.currentTarget), { title: 'A short video of your picture being built, with both scores' }),
-          btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% visual · ${cp ?? 0}% code on ${p.kind === 'advent' ? `Codel door ${p.n}` : p.kind === 'campaign' ? `Codel level ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
-          pr.bestRows ? btn('set as wallpaper', () => wallpaperDialog({ rows: pr.bestRows, code: pr.bestCode || '', w: p.w, h: p.h, title: p.title })) : '',
-          nextLink(p), btn('close', () => dlg.close())))),
-      h('div', { class: 'rv rv3' }, h('p', { class: 'acc', text: camp ? (isLesson ? '# learn' : '# campaign') : '# global' }), global,
-        pr.best < 100 && p.hint ? h('p', { class: 'hint', text: `hint for next time: ${p.hint}` }) : '',
-        h('details', { class: 'peek' }, h('summary', { text: 'peek at the reference solution' }), h('pre', { text: p.src.replace(/^\(x, y(, W, H(, P)?)?\) =>\s*/, 'draw = (x, y) => ') })))));
-  body.replaceChildren(win(p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : camp ? `${isLesson ? 'LESSON' : 'LEVEL'} ${p.n} · RESULT` : 'RESULT', inner, { cls: `solid hot ${animate ? 'anim' : ''}`, right: p.title }));
-  if (!dlg.open) dlg.showModal();
-  revealResult(inner, pic, pr.bestRows, p, [[big, pr.best], [bigC, cp ?? 0]], animate);
+  const side = h('div', {}, h('p', { class: 'acc', text: camp ? (isLesson ? '# learn' : '# campaign') : '# global' }), global,
+    pr.best < 100 && p.hint ? h('p', { class: 'hint', text: `hint for next time: ${p.hint}` }) : '',
+    h('details', { class: 'peek' }, h('summary', { text: 'peek at the reference solution' }), h('pre', { text: p.src.replace(/^\(x, y(, W, H(, P)?)?\) =>\s*/, 'draw = (x, y) => ') })));
+  resultTerminal({
+    p, pr,
+    title: p.kind === 'advent' ? `DOOR ${pad2(p.n)} · RESULT` : camp ? `${isLesson ? 'LESSON' : 'LEVEL'} ${p.n} · RESULT` : 'RESULT',
+    cmd: `codel submit ${p.id}`,
+    done: `run complete · ${tierName(pr.best, p.festive).toLowerCase()}`,
+    scores: [['visual accuracy', pr.best], ['code accuracy', cp]],
+    facts: [
+      cp == null ? 'code      solved by hand before draw mode was retired' : `code      ${n} chars${par ? ` · par ${par}` : ''}${p.budget ? ` · budget ${p.budget}` : ''}`,
+      `runs      ${'▮'.repeat(pr.runs.length)}${'▯'.repeat(Math.max(0, MAX_RUNS - pr.runs.length))} ${pr.runs.length}/${MAX_RUNS}`,
+      `bits      +${bits} ${BIT}`,
+    ],
+    extra: [versusEl(p, pr), h('pre', { class: 'share-pre', text })],
+    buttons: [nextLink(p), btn('share', () => doShare(text)), btn('share video', (e) => shareVideo(p, pr, e.currentTarget), { title: 'A short video of your picture being built, with both scores' }),
+      camp && pr.best < 100 ? btn('try again', again) : '',
+      camp ? '' : btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% visual · ${cp ?? 0}% code on ${p.kind === 'advent' ? `Codel door ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
+      pr.bestRows ? btn('set as wallpaper', () => wallpaperDialog({ rows: pr.bestRows, code: pr.bestCode || '', w: p.w, h: p.h, title: p.title })) : '',
+      btn('close', () => closeRes())],
+    side,
+  });
 }
 /**
- * The result plays as a little film: your picture builds row by row, then the two scores count up,
- * then the rest slides in. Reduced motion shows it all at once.
+ * The result is a terminal that pops onto the screen: a CRT open from a line, a typed command,
+ * "run complete", your picture rendering in, both scores counting up through the traffic lights,
+ * the facts printing line by line, then the buttons. Any key or click skips to the end.
+ * Reduced motion (or re-rendering an open result) shows the finished screen at once.
  */
-async function revealResult(root, pic, rows, p, counters, animate) {
-  if (rows && rows.length) {
-    const g = gridEl(rows, { tint: true, marks: diff(renderRef(p), rows) });
-    fitInto(pic, g, p.w, p.h, { max: 12 });
-    if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+function resultTerminal({ p, pr, title, cmd, done, scores, facts, extra = [], buttons, side }) {
+  const dlg = $('#resDlg'), animate = !dlg.open;
+  let skipped = !animate || reduceMo(), finished = false;
+  const waits = [];
+  const wait = (ms) => (skipped ? Promise.resolve() : new Promise((r) => { const t = setTimeout(r, ms); waits.push(() => { clearTimeout(t); r(); }); }));
+  const pend = (el) => { if (el && el.classList) el.classList.add('pend'); return el; };
+  const show = (el) => { if (el && el.classList && el.classList.contains('pend')) { el.classList.remove('pend'); el.classList.add('shown'); } };
+  const cmdEl = h('span', { class: 'tcmd' }), cmdLine = h('div', { class: 'tline' }, h('span', { class: 'tprompt', text: '$ ' }), cmdEl, h('span', { class: 'tcur', 'aria-hidden': 'true', text: '▌' }));
+  const doneLine = pend(h('div', { class: `tline tdone tlt-${tlOf(pr.best)}`, text: `> ${done}` }));
+  const pic = pend(h('div', { class: 'respic' }));
+  const lamps = scores.map(([label]) => lamp(label, 'big'));
+  const lampLines = lamps.map((l) => pend(h('div', { class: 'tline' }, l.el)));
+  const factLines = facts.map((f) => pend(h('pre', { class: 'tline tfact', text: f })));
+  const extraBox = pend(h('div', {}, ...extra));
+  const btnRow = pend(h('div', { class: 'row tbtns' }, ...buttons));
+  const sideBox = pend(h('div', { class: 'tside' }, side || ''));
+  const hint = h('div', { class: 'tskip muted small', text: 'press any key to skip' });
+  const body = h('div', { class: 'res-grid term' }, h('div', {}, cmdLine, doneLine, pic, ...lampLines, ...factLines, extraBox, btnRow), sideBox);
+  const rows = pr.bestRows;
+  const finalPic = () => { if (rows && rows.length) fitInto(pic, gridEl(rows, { tint: true, marks: diff(renderRef(p), rows) }), p.w, p.h, { max: 12 }); };
+  const finish = () => {
+    if (finished) return; finished = true; skipped = true;
+    waits.splice(0).forEach((f) => f());
+    cmdEl.textContent = cmd; finalPic();
+    lamps.forEach((l, i) => l.set(scores[i][1]));
+    body.querySelectorAll('.pend').forEach(show); hint.remove();
+    dlg.removeEventListener('keydown', onKey, true); dlg.removeEventListener('pointerdown', onClick, true);
+    if (animate) btnRow.querySelector('.abtn.pri, .abtn')?.focus({ preventScroll: true });
+  };
+  const skip = () => { if (!skipped) { skipped = true; waits.splice(0).forEach((f) => f()); } };
+  const onKey = (e) => { if (finished || e.key === 'Escape' || e.key === 'Tab') return; e.preventDefault(); e.stopPropagation(); skip(); };
+  const onClick = (e) => { if (!finished) skip(); };
+  const winEl = win(title, [body, animate && !skipped ? hint : ''], { cls: `solid hot termpop ${animate && !reduceMo() ? 'crt' : ''}`, right: p.title });
+  $('#resBody').replaceChildren(winEl);
+  if (!dlg.open) dlg.showModal();
+  if (skipped) return finish();
+  dlg.addEventListener('keydown', onKey, true); dlg.addEventListener('pointerdown', onClick, true);
+  (async () => {
+    await wait(380); // the CRT opens
+    await new Promise((res) => { const stop = typeInto(cmdEl, cmd, { cps: 120, done: res }); waits.push(() => { stop(); res(); }); });
+    await wait(160); show(doneLine);
+    await wait(180); show(pic);
+    if (rows && rows.length && !skipped) {
       const live = gridEl(rows.map((r) => ' '.repeat(r.length)));
       fitInto(pic, live, p.w, p.h, { max: 12 });
-      await decode([...live.querySelectorAll('.gr')], rows, Math.min(1400, 300 + rows.length * 40));
-      fitInto(pic, g, p.w, p.h, { max: 12 });
+      await Promise.race([decode([...live.querySelectorAll('.gr')], rows, Math.min(900, 280 + rows.length * 30)), new Promise((r) => waits.push(r))]);
     }
-  }
-  if (!animate) { root.querySelectorAll('.rv').forEach((e) => e.classList.add('in')); return; }
-  const step = (ms) => new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
-  for (let i = 0; i < counters.length; i++) {
-    const [el, to] = counters[i];
-    root.querySelector(`.rv${i + 1}`)?.classList.add('in');
-    countUp(el, 0, to, 700, (v) => bigText(`${v}%`));
-    await step(750);
-  }
-  root.querySelectorAll('.rv').forEach((e) => e.classList.add('in'));
+    finalPic();
+    for (let i = 0; i < lamps.length; i++) { show(lampLines[i]); await tweenLamp(lamps[i], scores[i][1], 650, () => skipped); await wait(120); }
+    for (const f of factLines) { show(f); await wait(110); }
+    show(extraBox); await wait(120);
+    finish();
+  })();
 }
-
 /* ---------- the result as a short video: the picture builds, then both scores count up ---------- */
 function resultFilm(p, pr) {
   const W = 1080, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -1493,15 +1562,17 @@ function statsView() {
   const fin = Object.entries(store.progress).map(([id, pr]) => [getPuzzle(id), pr]).filter(([q, pr]) => q && pr.done && !pr.assisted);
   const avg = (f) => (fin.length ? Math.round(fin.reduce((s2, x) => s2 + f(x), 0) / fin.length) : 0);
   const avgV = avg(([, pr]) => pr.best), avgC = avg(([q, pr]) => codePct(q, pr) || 0);
-  const top = win('STATS', h('div', { class: 'bigstats' }, cell(st.played, 'played'), cell(st.solved, 'solved'), cell(st.perfect, 'perfect'), cell(`${avgV}%`, 'visual acc'), cell(`${avgC}%`, 'code acc'), cell(st.cur, 'streak'), cell(st.best, 'best streak')), { right: 'stored on this device' });
+  const lv = lamp('visual accuracy · average'), lc = lamp('code accuracy · average');
+  lv.set(fin.length ? avgV : null); lc.set(fin.length ? avgC : null);
+  const top = win('STATS', [h('div', { class: 'bigstats' }, cell(st.played, 'played'), cell(st.solved, 'solved'), cell(st.perfect, 'perfect'), cell(st.cur, 'streak'), cell(st.best, 'best streak')), h('div', { class: 'lamps two' }, lv.el, lc.el)], { right: 'stored on this device' });
   top.style.gridColumn = '1 / -1';
   const adv = h('div', { class: 'hist' }, ...ADVENT.map((d) => {
     const pr = store.progress[adventId(d.n)];
     const open = doorOpen(d.n);
-    return h('div', { class: pr?.best === 100 ? 'me' : '', text: `${pad2(d.n)} ${d.title.padEnd(18).slice(0, 18)} ${open ? `${bar(pr?.best || 0, 12)} ${String(pr?.best || 0).padStart(3)}%${pr?.done ? '' : pr?.runs?.length ? ' ..' : ''}` : '░ locked'}` });
+    return h('div', { class: open && pr?.runs?.length ? `tlt-${tlOf(pr.best || 0)}` : '', text: `${pad2(d.n)} ${d.title.padEnd(18).slice(0, 18)} ${open ? `${bar(pr?.best || 0, 12)} ${String(pr?.best || 0).padStart(3)}%${pr?.done ? '' : pr?.runs?.length ? ' ..' : ''}` : '░ locked'}` });
   }));
   const hist = Object.entries(store.progress).filter(([id, p]) => id.startsWith('daily') && p.runs.length).sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); return h('div', { text: `${q.date} ${q.tier.padEnd(6)} ${p.runs.map((v) => tile(v, false)).join('')} v ${String(p.best).padStart(3)}% · c ${String(p.done ? codePct(q, p) ?? '--' : '--').padStart(3)}%` }); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
+  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); const c = p.done ? codePct(q, p) : null; return h('div', {}, `${q.date} ${q.tier.padEnd(6)} ${p.runs.map((v) => tile(v, false)).join('')} `, h('span', { class: `tlt-${tlOf(p.best)}`, text: `v ${String(p.best).padStart(3)}%` }), ' · ', h('span', { class: c == null ? 'muted' : `tlt-${tlOf(c)}`, text: `c ${String(c ?? '--').padStart(3)}%` })); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
   const nickIn = h('input', { maxlength: 16, value: store.nick || '', placeholder: 'leaderboard name', 'aria-label': 'Leaderboard name' });
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
@@ -2113,41 +2184,118 @@ function openInStudio(code, w, hh, what) {
   save(); location.hash = '#/studio';
   toast(kept ? `${what} is in the studio. your old code is safe: code book > my code` : `${what} is in the studio`);
 }
+/** Every era and every hit on one line, oldest first. */
+const yearNum = (y) => (y === 'today' ? 2026 : parseInt(y, 10) + (/s$/.test(y) ? 0.5 : 0));
+const TIMELINE = [...ERAS.map((e, i) => ({ ...e, kind: 'era', id: `era-${i}` })), ...HITS.map((x) => ({ ...x, kind: 'hit', title: x.name, why: x.blurb }))]
+  .map((x, i) => ({ ...x, n: yearNum(x.year), o: i }))
+  .sort((a, b) => a.n - b.n || (a.kind === b.kind ? a.o - b.o : a.kind === 'era' ? -1 : 1));
+const HUES = ['#00d4ff', '#ff4a5a', '#ffb000', '#39ff6a', '#a98bff', '#ff4fd8'];
+const hueOf = (x) => HUES[Math.max(0, Math.min(HUES.length - 1, Math.floor((x.n - 1800) / 40)))];
+/** Scramble text into place, like a signal locking on. */
+function scrambleTo(el, text, ms = 420) {
+  if (reduceMo()) { el.textContent = text; return; }
+  const glyphs = '<>/\\|#%&*+=?01', t0 = performance.now(), id = (el._scr = (el._scr || 0) + 1);
+  const tick = (now) => {
+    if (el._scr !== id) return;
+    const k = Math.min(1, (now - t0) / ms), fixed = Math.floor(k * text.length);
+    el.textContent = [...text].map((c, i) => (i < fixed || c === ' ' ? c : glyphs[(Math.random() * glyphs.length) | 0])).join('');
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+/** Play a hit live in the locked sandbox, in a pop-up terminal. */
+function playHit(hit) {
+  const dlg = $('#resDlg'), out = h('div', { class: 'stdout' });
+  const live = liveCanvas({ onError: (e) => out.append(h('div', { class: 'err', text: `error: ${e}` })) });
+  const box = h('div', { class: 'livebox hitlive' }, live.el);
+  $('#resBody').replaceChildren(win(`PLAY · ${hit.name.toUpperCase()}`, [box, out,
+    h('div', { class: 'row' }, btn('open in studio', () => { closeRes(); openInStudio(hit.code, hit.w, hit.h, hit.name); }, { primary: true }), btn('close', () => closeRes()))],
+  { cls: 'solid hot termpop crt', right: hit.year }));
+  if (!dlg.open) dlg.showModal();
+  const stop = () => { live.stop(); dlg.removeEventListener('close', stop); };
+  dlg.addEventListener('close', stop);
+  live.run(hit.code, hit.w, hit.h);
+}
+/**
+ * HISTORY: a horizontal timeline. Every era and classic program is a card on one line;
+ * pick one (click, ← →, scroll or swipe) and its story opens underneath, with play / build / studio where it can run.
+ */
 function historyView(sub, id) {
   setTheme(false, true); setNav('history', 'history');
-  const tabs = h('div', { class: 'row' }, btn('timeline', null, { href: '#/history', cls: sub !== 'hits' ? 'on' : '' }), btn('the hits', null, { href: '#/history/hits', cls: sub === 'hits' ? 'on' : '' }));
-  if (sub !== 'hits') {
-    setStatus(`history · ${ERAS.length} moments, 1804 to today`);
-    const items = ERAS.map((e) => {
-      const hit = HITS.find((x) => x.id === ERA_HIT[e.year]);
-      return h('div', { class: 'era' },
-        h('div', { class: 'eyear acc2', text: e.year }),
-        h('pre', { class: 'eart acc', 'aria-hidden': 'true', text: e.art }),
-        h('div', { class: 'etext' }, h('b', { text: e.title }), h('p', { class: 'small', text: e.why }),
-          hit ? btn(`try it: ${hit.name}`, null, { href: `#/history/hits/${hit.id}`, cls: 'small' }) : ''));
-    });
-    main.replaceChildren(h('div', { class: 'page history' }, pageHead('HISTORY', '> from punched cards to you, in 18 steps'),
-      win('TIMELINE', [tabs, h('p', { class: 'muted small', text: 'how we got from looms to the code you write here. then open the hits: classic programs you can run, change and learn from.' }), h('div', { class: 'eras' }, ...items),
-        h('div', { class: 'row' }, btn('open the hits >', null, { href: '#/history/hits', primary: true }))], { cls: 'solid', right: '1804 → today' })));
-    return;
-  }
-  setStatus('history · the hits · open any of them in the studio');
-  const cards = HITS.map((hit) => {
-    const box = h('div', { class: 'hitpic' }), steps = h('div', { class: 'hitlearn hidden' },
-      h('ol', { class: 'small' }, ...hit.steps.map((s2) => h('li', { text: s2 }))), h('pre', { class: 'hitcode', text: hit.code }));
-    const learnB = btn('learn it', () => { steps.classList.toggle('hidden'); learnB.querySelector('.bl').textContent = steps.classList.contains('hidden') ? 'learn it' : 'hide'; });
-    const card = win(hit.name.toUpperCase(), [box, h('p', { class: 'small', text: hit.blurb }),
-      h('div', { class: 'row' }, btn('open in studio', () => openInStudio(hit.code, hit.w, hit.h, hit.name), { primary: true, title: 'Load it into the studio, where it runs and you can change it' }), learnB,
-        btn('copy', async () => { try { await navigator.clipboard.writeText(hit.code); toast('code copied'); } catch (e) { toast('copy failed'); } })),
-      steps], { cls: 'hit', right: hit.year });
-    card.id = `hit-${hit.id}`;
-    runCode(hit.code, hit.w, hit.h).then((r) => { if (r.rows && r.rows.length) fitInto(box, gridEl(r.rows, { tint: true }), hit.w, hit.h, { max: 9 }); });
-    if (hit.id === id) { steps.classList.remove('hidden'); learnB.querySelector('.bl').textContent = 'hide'; }
-    return card;
+  const want = sub === 'hits' ? id : sub; // old #/history/hits/<id> links still land on the right card
+  let at = Math.max(0, TIMELINE.findIndex((x) => x.id === want));
+  const fill = h('div', { class: 'hfill' });
+  const cards = TIMELINE.map((x, i) => {
+    const c = h('button', { type: 'button', class: `hcard ${x.kind}`, 'aria-label': `${x.year}: ${x.title}${x.kind === 'hit' ? ' (you can run this one)' : ''}`, 'data-i': i },
+      h('span', { class: 'hnode', 'aria-hidden': 'true' }),
+      h('span', { class: 'hyear', text: x.year }),
+      h('pre', { class: 'hart', 'aria-hidden': 'true', text: x.kind === 'era' ? x.art : '▶ run\n{ code }' }),
+      h('span', { class: 'htitle', text: x.title }),
+      x.kind === 'hit' ? h('span', { class: 'htag', text: 'play · build' }) : '');
+    c.style.setProperty('--hue', hueOf(x));
+    c.addEventListener('click', () => select(i, true));
+    return c;
   });
-  main.replaceChildren(h('div', { class: 'page history' }, pageHead('HISTORY', `> the hits: ${HITS.length} classic programs, written fresh for codel`),
-    win('THE HITS', [tabs, h('p', { class: 'muted small', text: 'each one is short. open it in the studio to watch it move and change the numbers, or press learn it for a walkthrough.' }), h('div', { class: 'hits' }, ...cards)], { cls: 'solid', right: 'run · change · learn' })));
-  if (id) requestAnimationFrame(() => document.getElementById(`hit-${id}`)?.scrollIntoView({ block: 'start' }));
+  const line = h('div', { class: 'hline', 'aria-hidden': 'true' }, fill);
+  const track = h('div', { class: 'htrack', role: 'group', 'aria-label': 'Timeline: use the left and right arrow keys to move along', tabindex: '0' }, line, ...cards);
+  const bigYear = h('div', { class: 'hbig', 'aria-hidden': 'true' }), title = h('h2', { class: 'hdtitle' }), story = h('p', { class: 'hstory' });
+  const count = h('div', { class: 'muted small hcount' }), art = h('div', { class: 'hdart' }), acts = h('div', { class: 'row hacts' }), learn = h('div', { class: 'hlearn' });
+  const status = h('div', { class: 'hstatus' }, h('span', { class: 'tprompt', text: '> ' }), h('span', { class: 'hstxt' }), h('span', { class: 'tcur', 'aria-hidden': 'true', text: '▌' }));
+  const detail = h('section', { class: 'hdetail', 'aria-live': 'polite' }, h('div', {}, bigYear, title, story, acts, count), h('div', {}, art, learn));
+  function select(i, fromClick) {
+    at = Math.max(0, Math.min(TIMELINE.length - 1, i));
+    const x = TIMELINE[at], hue = hueOf(x);
+    detail.style.setProperty('--hue', hue); fill.style.setProperty('--hue', hue);
+    cards.forEach((c, k) => { c.classList.toggle('on', k === at); c.classList.toggle('past', k < at); if (k === at) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current'); });
+    line.style.width = `${track.scrollWidth}px`;
+    const r = cards[at].offsetLeft + cards[at].offsetWidth / 2;
+    fill.style.width = `${Math.max(0, r)}px`;
+    track.scrollTo({ left: cards[at].offsetLeft - track.clientWidth / 2 + cards[at].offsetWidth / 2, behavior: reduceMo() ? 'auto' : 'smooth' });
+    scrambleTo(bigYear, x.year === 'today' ? 'TODAY' : x.year.toUpperCase());
+    title.textContent = x.title; story.textContent = x.why;
+    count.textContent = `${at + 1} / ${TIMELINE.length} · ← → or scroll to move along`;
+    learn.replaceChildren(); acts.replaceChildren();
+    if (x.kind === 'era') {
+      art.replaceChildren(h('pre', { class: 'hbigart', text: x.art }));
+      const hit = HITS.find((y) => y.id === ERA_HIT[x.year]);
+      if (hit) acts.append(btn(`try it: ${hit.name} ▶`, () => select(TIMELINE.findIndex((y) => y.id === hit.id), true), { primary: true }));
+    } else {
+      const pic = h('div', { class: 'hitpic' });
+      art.replaceChildren(pic);
+      runCode(x.code, x.w, x.h).then((res) => { if (TIMELINE[at] === x && res.rows && res.rows.length) fitInto(pic, gridEl(res.rows, { tint: true }), x.w, x.h, { max: 10 }); });
+      const steps = h('div', { class: 'hitlearn hidden' }, h('ol', { class: 'small' }, ...x.steps.map((s2) => h('li', { text: s2 }))), h('pre', { class: 'hitcode', text: x.code }));
+      learn.append(steps);
+      const buildB = btn('build it', () => { steps.classList.toggle('hidden'); buildB.querySelector('.bl').textContent = steps.classList.contains('hidden') ? 'build it' : 'hide'; }, { title: 'Step by step: how it works, with the code' });
+      acts.append(btn('play ▶', () => playHit(x), { primary: true, title: 'Run it live, in the locked sandbox' }), buildB, btn('open in studio', () => openInStudio(x.code, x.w, x.h, x.name)),
+        btn('copy', async () => { try { await navigator.clipboard.writeText(x.code); toast('code copied'); } catch (e) { toast('copy failed'); } }));
+    }
+    typeInto(status.querySelector('.hstxt'), `${x.year} · ${x.title.toLowerCase()}${x.kind === 'hit' ? ' · runnable' : ''}`, { cps: 90 });
+    setStatus(`history · ${x.year} · ${x.title}`);
+    history.replaceState(null, '', `#/history/${x.id}`);
+    if (fromClick && matchMedia('(max-width: 760px)').matches) detail.scrollIntoView({ block: 'nearest', behavior: reduceMo() ? 'auto' : 'smooth' });
+  }
+  // move along: keys, the wheel (one card per notch, like sliding along), and drag on desktop
+  const keys = (e) => {
+    if (e.target.closest?.('input, textarea, select') || $('dialog[open]')) return;
+    if (e.key === 'ArrowRight') { select(at + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { select(at - 1); e.preventDefault(); }
+    else if (e.key === 'Home') { select(0); e.preventDefault(); } else if (e.key === 'End') { select(TIMELINE.length - 1); e.preventDefault(); }
+  };
+  addEventListener('keydown', keys); onCleanup(() => removeEventListener('keydown', keys));
+  let wheelT = 0;
+  track.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // trackpads scroll sideways on their own
+    e.preventDefault();
+    const now = performance.now(); if (now - wheelT < 180) return; wheelT = now;
+    select(at + Math.sign(e.deltaY));
+  }, { passive: false });
+  let drag = null;
+  track.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') drag = { x: e.clientX, left: track.scrollLeft, moved: false }; });
+  addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; track.scrollLeft = drag.left - dx; });
+  const endDrag = () => { if (drag && drag.moved) { const mid = track.scrollLeft + track.clientWidth / 2; let best = 0, bd = 1e9; cards.forEach((c, k) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = k; } }); select(best); track.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true }); } drag = null; };
+  addEventListener('pointerup', endDrag); onCleanup(() => removeEventListener('pointerup', endDrag));
+  main.replaceChildren(h('div', { class: 'page history' }, pageHead('HISTORY', `> from punched cards to you · ${TIMELINE.length} stops`),
+    win('TIMELINE', [track, detail, status], { cls: 'solid htl', right: '1804 → today' })));
+  requestAnimationFrame(() => select(at));
 }
 
 /* ---------- profile: who you are, what you have earned ---------- */
@@ -2421,20 +2569,15 @@ function vsScored(p, pct) {
   save();
 }
 function vsResultDialog(p, pr) {
-  const dlg = $('#resDlg'), f = vsFriend(p.fid), won = pr.best >= 80, animate = !dlg.open, cp = codePct(p, pr) ?? 0;
-  const big = h('pre', { class: 'bigscore', 'aria-label': `visual accuracy ${pr.best}%`, text: bigText(`${animate ? 0 : pr.best}%`) });
-  const bigC = h('pre', { class: 'bigscore acc2', 'aria-label': `code accuracy ${cp}%`, text: bigText(`${animate ? 0 : cp}%`) });
-  const pic = h('div', { class: 'respic' }), inner = h('div', {},
-    pic,
-    h('div', { class: 'scores2' }, h('div', { class: 'rv rv1' }, h('div', { class: 'muted small', text: 'VISUAL ACCURACY' }), big), h('div', { class: 'rv rv2' }, h('div', { class: 'muted small', text: 'CODE ACCURACY' }), bigC, h('div', { class: 'small muted', text: codeLine(p, pr) }))),
-    h('div', { class: 'rv rv3' },
-    h('p', { class: won ? 'acc3' : 'acc', text: won ? `you matched it! round to you. +15 ${BIT}` : `${f.n || 'they'} stumped you. round to them.` }),
-    h('pre', { class: 'vsscore', text: `you ${f.me}  -  ${f.them} ${f.n || 'them'}` }),
-    h('p', { text: 'now it\'s your turn: make a picture for them. your score goes with it.' }),
-    h('div', { class: 'row' }, btn('make my picture', () => { closeRes(); location.hash = `#/vs/make/${p.fid}`; }, { primary: true }), btn('share video', (e) => shareVideo(p, pr, e.currentTarget)), btn('versus', () => { closeRes(); location.hash = '#/versus'; }))));
-  $('#resBody').replaceChildren(win(`VERSUS · ROUND ${p.round}`, inner, { cls: `solid hot ${animate ? 'anim' : ''}`, right: p.title }));
-  if (!dlg.open) dlg.showModal();
-  revealResult(inner, pic, pr.bestRows, p, [[big, pr.best], [bigC, cp]], animate);
+  const f = vsFriend(p.fid), won = pr.best >= 80, cp = codePct(p, pr) ?? 0, n = countChars(pr.bestCode || '');
+  resultTerminal({
+    p, pr, title: `VERSUS · ROUND ${p.round}`, cmd: `codel versus --round ${p.round}`,
+    done: won ? 'you matched it · round to you' : `${f.n || 'they'} stumped you · round to them`,
+    scores: [['visual accuracy', pr.best], ['code accuracy', cp]],
+    facts: [`code      ${n} chars · their code ${p.made} · budget ${p.budget}`, `runs      ${pr.runs.length}/${MAX_RUNS}`, `bits      +${won ? 15 : 0} ${BIT}`, `score     you ${f.me}  -  ${f.them} ${f.n || 'them'}`],
+    extra: [h('p', { text: 'now it\'s your turn: make a picture for them. your score goes with it.' })],
+    buttons: [btn('make my picture ▶', () => { closeRes(); location.hash = `#/vs/make/${p.fid}`; }, { primary: true }), btn('share video', (e) => shareVideo(p, pr, e.currentTarget)), btn('versus', () => { closeRes(); location.hash = '#/versus'; })],
+  });
 }
 /* ---------- versus: inbox, history and the online layer (groups, leagues, server inbox) ---------- */
 const VS_ON = () => !API_OFF;

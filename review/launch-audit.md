@@ -104,6 +104,15 @@ Browser-tested on the local server (port 8790): padlock tiles, boards, account c
 
 Not done: a frame-rate cap for live wallpapers (the sandbox runs at display rate; capping needs a change to `sandbox.html`, whose inline script is pinned by CSP hash). Studio remix from the gallery now also backs up your code first.
 
+## Round 5: traffic-light scores, next button, terminal result, timeline history
+
+- **Traffic-light scores** replace the big "50%" numbers everywhere (play view, result, versus and lesson results, stats): ASCII lamps ( ● ● ● ) with a meter. Red below 50, amber 50 to 79, green from 80 (CLEAR), glowing green at 100. Each lamp has a text label and an aria-label ("visual accuracy 100%: green, perfect"). Advent and daily rows on stats use the same colours.
+- **Next button:** once a puzzle is solved, the play view keeps a `next ▶` button (and the N key): lesson → next lesson, door → next door, daily → next tier, versus → friends list. A `results` button reopens the result.
+- **Terminal result:** the result opens as a CRT terminal: `$ codel submit <id>` types out, the picture decodes in, the lamps count up in their colours, then code chars / par / budget, runs and bits print line by line, then the buttons. Any key or click skips to the end; reduced motion shows the final state at once.
+- **History is a horizontal timeline** in the style of the portfolio's signal section: a rail with square nodes and a coloured fill up to the chosen card, 29 cards (eras and runnable classics), a big glowing scrambled year, "i / 29" counter and a typed status line. Click, ← → / Home / End, mouse wheel, drag or swipe to move; the URL follows (`#/history/<id>`). Runnable cards have play ▶, build it, open in studio and copy. Checked at desktop and 375 px.
+- Every test tab was muted (codel:v1 music=0) before driving it.
+- Not checked here: the live sandboxed canvas in "play ▶" (the test browser shows the frame blank; same limit as item 5 below). Escape doesn't close the play dialog while the sandbox frame has focus; the close button does.
+
 ## Launch readiness
 
 | Area | Status |

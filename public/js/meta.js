@@ -2,7 +2,7 @@
 // Everything is worked out from the player's saved progress, so nothing can be counted twice:
 // balance = bits earned from play and badges - prices of what they own.
 
-import { CAMPAIGN, LESSONS, campaignId, lessonId, ADVENT } from './puzzles.js?v=20261207g';
+import { CAMPAIGN, LESSONS, campaignId, lessonId, ADVENT } from './puzzles.js?v=20261207i';
 
 export const BIT = '¤';
 export const WELCOME = 100;
@@ -169,7 +169,7 @@ export function earnedBadges(store, streak) {
 }
 
 /** Bits earned from one puzzle's progress. */
-function puzzleBits(id, p) {
+export function puzzleBits(id, p) {
   if (/^s1-/.test(id)) return (p.best || 0) >= CLEAR ? 25 + Math.floor(+id.slice(3) / 2) + (p.best === 100 ? 10 : 0) : 0;
   if (/^learn-/.test(id)) return (p.best || 0) >= CLEAR ? 15 + (p.best === 100 ? 5 : 0) : 0;
   if (!p.done) return 0;
