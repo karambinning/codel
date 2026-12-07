@@ -1,17 +1,17 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207l';
-import { startPlasma, compileFormula } from './bg.js?v=20261207l';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207l';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207l';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207l';
-import { NEWS } from './news.js?v=20261207l';
-import { FEATURED, featuredById } from './featured.js?v=20261207l';
-import { music } from './music.js?v=20261207l';
-import { weekKey, themeFor } from './weekly.js?v=20261207l';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207l';
-import { ERAS, HITS } from './history.js?v=20261207l';
-import { encodeWall, decodeWall } from './wall.js?v=20261207l';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207l';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207z';
+import { startPlasma, compileFormula } from './bg.js?v=20261207z';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207z';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207z';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207z';
+import { NEWS } from './news.js?v=20261207z';
+import { FEATURED, featuredById } from './featured.js?v=20261207z';
+import { music } from './music.js?v=20261207z';
+import { weekKey, themeFor } from './weekly.js?v=20261207z';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207z';
+import { ERAS, HITS } from './history.js?v=20261207z';
+import { encodeWall, decodeWall } from './wall.js?v=20261207z';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207z';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -711,8 +711,9 @@ ${p.given ? `${p.given}\n\n` : ''}function draw(x, y) {
 `;
   return `// ${p.kind === 'advent' ? `Door ${p.n} · ${p.title}` : `${p.title} (${p.tier})`}   ${p.w} x ${p.h}
 // return one character for every cell, ' ' = empty${p.budget ? `
-// budget: ${p.budget} chars (spaces and comments are free)` : ''}
-function draw(x, y) {
+// budget: ${p.budget} chars (spaces and comments are free)` : ''}${p.frames ? `
+// ANIMATED: ${p.frames} frames. t goes 0 → ${p.frames - 1}/${p.frames}; every frame is scored` : ''}
+function draw(x, y${p.frames ? ', t' : ''}) {
   return ' '
 }
 `;
@@ -2999,7 +3000,22 @@ function notFound() {
 /* ================================================================== */
 /*  router                                                             */
 /* ================================================================== */
-function route() {
+/** Safety net: a page that throws shows a friendly panel instead of a blank screen. */
+function crashView(e) {
+  console.error(e);
+  try {
+    setStatus('something went wrong');
+    main.replaceChildren(h('div', { class: 'page center' }, win('ERROR', [
+      h('pre', { class: 'acc', text: '> segmentation fault (core dumped)' }),
+      h('p', { text: 'This page hit a bug. Your progress is safe.' }),
+      h('div', { class: 'row center' }, btn('home', null, { href: '#/', primary: true }), btn('reload', () => location.reload()), btn('report it', () => openFeedback())),
+    ], { cls: 'solid' })));
+  } catch (e2) { document.body.textContent = 'Codel hit a bug. Please reload the page.'; }
+}
+let lastNotice = 0;
+addEventListener('unhandledrejection', (ev) => { console.error(ev.reason); if (Date.now() - lastNotice > 8000) { lastNotice = Date.now(); try { toast('network hiccup: some online features may be offline'); } catch (e) { /* ignore */ } } });
+function route() { try { routeInner(); } catch (e) { crashView(e); } }
+function routeInner() {
   cleanup.forEach((f) => { try { f(); } catch (e) { /* ignore */ } }); cleanup = [];
   closeRes();
   const hash = location.hash.replace(/^#\/?/, '');
