@@ -1842,7 +1842,7 @@ function profileView() {
     h('pre', { class: 'pstats', text:
 `solved   ${String(st.solved).padStart(4)}     perfect  ${String(st.perfect).padStart(4)}
 streak   ${String(st.cur).padStart(4)}     best     ${String(st.best).padStart(4)}
-doors    ${String(doors).padStart(2)}/25     campaign ${String(camp).padStart(3)}/${CAMPAIGN.length}` }),
+doors    ${String(doors).padStart(2)}/25     versus   ${String((store.vsHist || []).filter((x) => x.won).length).padStart(4)} won` }),
     h('div', { class: 'row' }, btn('shop', null, { href: '#/shop', primary: true }), btn('campaign', null, { href: '#/campaign' }), btn('versus', null, { href: '#/versus' })),
   ], { cls: 'solid', right: `${R.badges.size}/${BADGES.length} badges` });
   const badges = win('BADGES', h('div', { class: 'badges' }, ...BADGES.map((b) => {
@@ -1868,7 +1868,7 @@ doors    ${String(doors).padStart(2)}/25     campaign ${String(camp).padStart(3)
         return b;
       }), all.length > mine.length ? h('a', { class: 'more', href: '#/shop', text: `+${all.length - mine.length} more` }) : ''));
   })), { right: 'tap to use' });
-  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.length} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), devicesWin(), badges));
+  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.size} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), h('div', { class: 'pcol' }, devicesWin(), badges)));
 }
 
 /* ---------- devices: move a profile between devices with a short code (online) or a link / file (anywhere) ---------- */
