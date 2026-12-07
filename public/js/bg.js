@@ -155,9 +155,18 @@ export function startPlasma(canvas) {
   let painting = false, lastPaint = null;
 
   const sizePx = () => (zen ? zen.size : innerWidth < 600 ? 10 : 11);
+  // Phones: draw the background at 1x and ~15 fps, and size it to the tallest the screen can get, so the address bar
+  // sliding in and out on scroll never forces the canvas to be thrown away and rebuilt (that churn crashes iOS Safari).
+  const PHONE = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
+  const STEP = PHONE ? 66 : 42;
+  let sizedW = 0, sizedH = 0;
   function resize() {
-    dpr = Math.min(2, devicePixelRatio || 1);
-    canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+    const w = innerWidth, hgt = PHONE ? Math.max(innerHeight, screen.height || 0, screen.width || 0) : innerHeight;
+    if (PHONE && !zen && w === sizedW && hgt <= sizedH) return; // only the toolbar moved: keep the canvas
+    sizedW = w; sizedH = hgt;
+    dpr = PHONE ? 1 : Math.min(2, devicePixelRatio || 1);
+    canvas.width = w * dpr; canvas.height = hgt * dpr;
+    if (PHONE) { canvas.style.bottom = 'auto'; canvas.style.height = `${hgt}px`; } // drawn 1:1, the part under the toolbar is just off screen
     ctx.font = `${sizePx() * dpr}px ${FONT}`;
     cw = ctx.measureText('M').width; chh = sizePx() * 1.18 * dpr;
     cols = Math.ceil(canvas.width / cw); rows = Math.ceil(canvas.height / chh);
@@ -271,7 +280,7 @@ export function startPlasma(canvas) {
 
   function frame(ts) {
     if (!reduce || !drawn) requestAnimationFrame(frame);
-    if (document.hidden || ts - last < 42) return;
+    if (document.hidden || ts - last < STEP) return;
     const dt = prevTs ? Math.min(.2, (ts - prevTs) / 1000) : 0;
     drawn = true; last = ts; prevTs = ts;
     clock += dt * (zen ? zen.speed : 1);
@@ -300,7 +309,8 @@ export function startPlasma(canvas) {
     lastPaint = [nx, ny];
   }
   const onUi = (e) => e.target.closest && e.target.closest('.zenpanel, .bar, button, input, a, select, label, dialog');
-  addEventListener('resize', resize);
+  let rzT = 0;
+  addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(resize, 150); });
   addEventListener('pointermove', (e) => {
     mx = (e.clientX * dpr) / cw; my = (e.clientY * dpr) / chh;
     if (zen && painting) brushAt(e, zen.brush === 'erase');
