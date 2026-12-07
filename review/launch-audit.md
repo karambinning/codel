@@ -1,0 +1,90 @@
+# Codel launch audit
+
+Branch `dev` (local only: not pushed, not merged, not deployed). Date: 7 December 2026.
+`main` = live (GitHub Pages deploys every push to main). Nothing in `video/` or `brand/` was touched.
+
+## The shared standard
+
+Every page is scored against the same bar:
+
+1. **Look**: Menlo terminal type, box-drawing windows (`win()`), `[ bracket ]` buttons, the page's theme (advent = red/green/gold, everything else = classic colour theme), a glowing block-letter header or hero on top-level pages.
+2. **Phone (375px)**: every control reachable, nothing overlapping, no sideways scroll, inputs 16px on iOS.
+3. **States**: loading, empty, error and offline (`codel-api` off on GitHub Pages) each say something useful.
+4. **Copy**: short, lower-case terminal voice, says what to do next.
+5. **Accessibility**: real links/buttons, labels on inputs, `aria-*` on custom widgets, reduced-motion respected.
+
+Score: ✅ meets it · ⚠️ minor gaps · ❌ below.
+
+## Pages: before → after
+
+| Page (route) | Before | After |
+|---|---|---|
+| Advent home (`#/`) | ✅ flagship: hero, tree of door terminals, news, pulse | ✅ tiles now: gallery · zen · campaign·16/12 · learn·lock · versus · stats · help · share |
+| Classic home (`#/classic`) | ✅ 3 daily cards | ✅ 4 cards: easy / medium / hard / **MEGA** (gold card, always open) |
+| Play (`#/play/<id>`) | ✅ | ✅ unchanged; MEGA and the new hard pool play through it |
+| Result dialog | ✅ | ✅ unchanged |
+| Studio (`#/studio`) | ✅ live sandbox, animation (`draw(x,y,t)`, `frame(t,dt)`), games, send to a friend, wallpaper | ✅ **untouched on purpose** (user is coding in it live). Storage keys unchanged. Animation already supported: verified the sandbox starts and runs frames |
+| Gallery (`#/gallery`, `/top`, `/week`) | ⚠️ featured pieces credited to "tester" / "codel" | ✅ every code-made / tester piece reads "by tester (Claude)" / "by codel (Claude)"; header says "coded by the codel team (Claude)" |
+| Art view (`#/art/<id>`) | ✅ | ✅ credit fixed the same way |
+| Stats (`#/stats`) | ✅ | ✅ moved in the nav to sit next to Profile (where Learn was) |
+| Zen (`#/zen`) | ✅ public | ✅ public, unchanged |
+| Campaign (`#/campaign`) | ⚠️ "season 1 is locked" + real chapter names | ✅ **release countdown to 16 Dec 2026** (days:hours:mins:secs) and a level list of **scrambled, re-glitching text** in the chapter colours (nothing final leaks). Owner preview still works on localhost with `?campaign` |
+| Learn (`#/learn`) | ⚠️ last in the nav, "β" tag | ✅ locked (lock screen + 5 beta lessons, as before), now **between Campaign and Versus** in nav and home tiles, tagged `·lock` |
+| Versus (`#/versus/...`) | ❌ one list of link duels, "groups come later" | ✅ full section, see below |
+| Versus make (`#/vs/make/<id>`) | ✅ | ✅ online it also drops the picture in the friend's inbox |
+| Challenge link (`#/c/...`) | ✅ | ✅ also logs to the versus inbox |
+| Shop (`#/shop`) | ✅ daily shop | ✅ daily shop kept as is + **catalog** (`#/shop/catalog`) with 8 sections (avatars, avatar colours, frames, name colours, titles, themes, music, zen looks); each section lists every item, owned/use, buy if in today's stock, or the date it next turns up |
+| Profile (`#/profile`) | ⚠️ "undefined badges" in header; campaign count for a locked mode | ✅ header fixed; versus wins instead; new **DEVICES** panel (move profile to another device) |
+| Restore (`#/restore/...`) | — | ✅ new: shows what's in a profile, merges on a yes |
+| Help / feedback dialogs | ✅ | ✅ unchanged |
+| 404 | ✅ | ✅ |
+| privacy.html | ⚠️ didn't cover versus server data or device codes | ✅ updated (versus online data, inbox retention, 30-day device codes, links never touch the server) |
+| terms.html | ✅ | ✅ |
+| Nav on phones | ❌ 13 items in a sideways strip, most off-screen at 375px | ✅ `[≡ menu]` opens a 3-column sheet; every page reachable |
+
+## Versus: what's built
+
+Researched patterns: Duolingo leagues (weekly cohorts of ~30, tiers, promotion/demotion lines), Chess.com (challenges, inbox, clubs), Wordle-style friend groups, Clash Royale clans (join code, owner roles).
+
+- **Tabs**: inbox · friends · groups · league · history, plus a YOU card (friend id, invite link, record).
+- **Inbox**: pictures, results, challenges, invites and nudges. Unread badge on the nav. Mark read, clear. Online it also pulls the server inbox.
+- **Friends**: link duels as before, plus add by 10-letter friend id, nudge, challenge on today's puzzle (server inbox online, a link offline), remove.
+- **Groups** (online): create (name filter, 10 per player, 8/day per network), join with a 6-letter code, up to 50 members, **today** and **this week** tables built from real daily results, owner can remove, leaving hands ownership to the longest member.
+- **Leagues** (online): 6 tiers `BIT → BYTE → WORD → BLOCK → KERNEL → ROOT`, weekly (Monday UTC) cohorts of 30. Points = sum of best scores on puzzles finished that week. Top 5 go up (fewer in small cohorts), bottom 5 go down from tier 2 up, inactive players drop. Ladder + table with ▲/▼ zones and a week countdown.
+- **History**: every finished round (yours, and theirs on your picture), wins/losses.
+- **Server**: `api/versus.js` (`POST /api/vs` with `op`), new tables in `schema.sql`. A player's private id claims their public friend id, so nobody can act as someone else. Messages only between friends or group mates, rate limits on everything, inbox capped at 60.
+- **Offline** (GitHub Pages): inbox, friends, link duels and history all work. Groups and leagues show an "online play" panel instead.
+
+Tested end to end in the browser as two players (alice and bob): invite link → bob makes a picture → alice's inbox → play → 100% → round + history; group create → table; league join; device code → restore on a fresh device (studio code on that device kept). `tests/versus.test.mjs` covers claim/impersonation, friends, inbox, groups, kick/leave/hand-over, league zones, sync.
+
+## Profiles across devices
+
+- **Online**: "move to another device" stores a compressed profile under an 8-letter code for 30 days (`POST /api/sync`). Type the code (or open the link) on the other device.
+- **Anywhere** (incl. GitHub Pages now): a transfer link or a `.codel` file carrying the compressed profile.
+- Merge rules: best score per puzzle wins, items/friends/history join up, the device takes the restored name and ids (so leaderboards follow you), **Studio code already on the device is never overwritten**.
+- Server-side next step for a real login: magic-link email needs an email sender (e.g. Cloudflare Email Workers or Resend), an `accounts` table keyed by email hash linking to `player`, and a short-lived token table. Not built.
+
+## Daily difficulty
+
+See the puzzle section at the end (filled in when the new pools land).
+
+## Launch readiness
+
+| Area | Status |
+|---|---|
+| Tests | see end of file |
+| Console errors | none from the app on any page (only the expected 400s while testing bad input) |
+| Security | no `innerHTML` anywhere; strict CSP (`_headers` + meta); player code in a worker / sandboxed iframe; all API input validated and rate limited; admin key compared in constant time; no secrets in the repo |
+| Privacy / consent | no analytics, no cookies, no third-party requests, so no consent banner is needed. Privacy page updated |
+| SEO / meta | title, description, OG + Twitter card, theme colour, manifest and icons present. og:image is an absolute github.io URL (right for the live mirror) |
+| Offline | the game, studio, zen, link duels and device links work with no API. There is no service worker, so it doesn't load without a connection |
+| Performance | no build step, no dependencies; ~140 KB app.js + 43 KB CSS, version-stamped for cache busting |
+
+## Launch blockers still open
+
+1. **The API is not deployed.** The live site is GitHub Pages with `codel-api` empty, so leaderboards, the community gallery, the feedback inbox, **versus groups/leagues/server inbox** and **short device codes** are offline there. Fix: `npm run db:create` → put the id in `wrangler.toml` → `npm run db:migrate` → set `ADMIN_KEY`, `IP_SALT`, `ALLOWED_ORIGIN` → `npm run deploy` → set the Pages URL in `<meta name="codel-api">`.
+2. **Migrate the new tables** (`vs_players`, `vs_friends`, `vs_inbox`, `groups`, `group_members`, `league`, `sync`, index `results_player`) when the API goes up: `npm run db:migrate` (all `IF NOT EXISTS`, safe to rerun).
+3. Narrow `connect-src https://*.pages.dev` in `public/index.html` to the real API origin once known.
+4. Privacy contact is GitHub issues only: add a private email for data requests.
+5. Studio canvas needs one check in a real browser after deploy: the built-in test browser doesn't run scripts in `sandbox="allow-scripts"` frames, so the sandbox could only be checked unsandboxed here.
+6. Release flow: `dev` → (user OK) → merge to `main` → GitHub Pages deploys.
