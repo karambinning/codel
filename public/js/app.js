@@ -1,17 +1,17 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zb';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zb';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zb';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zb';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zb';
-import { NEWS } from './news.js?v=20261207zb';
-import { FEATURED, featuredById } from './featured.js?v=20261207zb';
-import { music } from './music.js?v=20261207zb';
-import { weekKey, themeFor } from './weekly.js?v=20261207zb';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zb';
-import { ERAS, HITS } from './history.js?v=20261207zb';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zb';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zb';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zc';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zc';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zc';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zc';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zc';
+import { NEWS } from './news.js?v=20261207zc';
+import { FEATURED, featuredById } from './featured.js?v=20261207zc';
+import { music } from './music.js?v=20261207zc';
+import { weekKey, themeFor } from './weekly.js?v=20261207zc';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zc';
+import { ERAS, HITS } from './history.js?v=20261207zc';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zc';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zc';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -464,7 +464,7 @@ function tilesEl() {
   }));
 }
 function newsEl() {
-  const body = h('div', { class: 'newslog' }, ...NEWS.slice(0, 6).map((n) =>
+  const body = h('div', { class: 'newslog' }, ...NEWS.slice(0, 7).map((n) =>
     h('div', { class: 'nl' }, h('span', { class: 'nd', text: n.date.slice(5).replace('-', '/') }), ' ', h('span', { class: `nt t-${n.tag}`, text: n.tag.padEnd(5) }), ' ', h('span', { text: n.text }))));
   return win('NEWS.LOG', body, { cls: 'news', right: 'updates' });
 }

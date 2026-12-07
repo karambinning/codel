@@ -369,7 +369,7 @@ iframe.live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0
 .nl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nd { color: var(--muted); }
 .nt { font-weight: 700; }
-.t-new { color: var(--good); } .t-event { color: var(--acc3); } .t-soon { color: var(--acc2); } .t-fix { color: var(--warn); }
+.t-new { color: var(--good); } .t-event { color: var(--acc3); } .t-soon { color: var(--acc2); } .t-fix { color: var(--warn); } .t-daily { color: var(--acc); }
 .pulse { font-size: 11px; color: var(--muted); text-align: center; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dotlive { color: var(--good); animation: blink 2s steps(1) infinite; }
 .learn .win { max-width: 640px; width: 100%; margin: auto; }
