@@ -80,3 +80,70 @@ CREATE TABLE IF NOT EXISTS feedback (
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS feedback_created ON feedback (created);
+
+-- ---------- Versus online ----------
+-- Public profile behind a friend id. `player` is the private id that proves who owns the friend id.
+CREATE TABLE IF NOT EXISTS vs_players (
+  fid    TEXT PRIMARY KEY,
+  player TEXT NOT NULL,
+  nick   TEXT NOT NULL DEFAULT '',
+  avatar TEXT NOT NULL DEFAULT '',
+  seen   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS vs_players_player ON vs_players (player);
+
+CREATE TABLE IF NOT EXISTS vs_friends (
+  a TEXT NOT NULL,
+  b TEXT NOT NULL,
+  t INTEGER NOT NULL,
+  PRIMARY KEY (a, b)
+);
+
+-- Challenges, pictures and nudges between friends and group mates. Only the newest 60 per player are kept.
+CREATE TABLE IF NOT EXISTS vs_inbox (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  to_fid   TEXT NOT NULL,
+  from_fid TEXT NOT NULL,
+  kind     TEXT NOT NULL,
+  body     TEXT NOT NULL DEFAULT '{}',
+  created  INTEGER NOT NULL,
+  read     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS vs_inbox_to ON vs_inbox (to_fid, id);
+
+CREATE TABLE IF NOT EXISTS groups (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  code    TEXT NOT NULL UNIQUE,
+  name    TEXT NOT NULL,
+  owner   TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_members (
+  gid    INTEGER NOT NULL,
+  fid    TEXT NOT NULL,
+  role   TEXT NOT NULL DEFAULT 'member',
+  joined INTEGER NOT NULL,
+  PRIMARY KEY (gid, fid)
+);
+CREATE INDEX IF NOT EXISTS group_members_fid ON group_members (fid);
+
+-- Weekly leagues: cohorts of up to 30 per tier. Points come from the results table for that week.
+CREATE TABLE IF NOT EXISTS league (
+  week   TEXT NOT NULL,      -- monday (UTC) yyyy-mm-dd
+  fid    TEXT NOT NULL,
+  tier   INTEGER NOT NULL,
+  cohort INTEGER NOT NULL,
+  joined INTEGER NOT NULL,
+  PRIMARY KEY (week, fid)
+);
+CREATE INDEX IF NOT EXISTS league_cohort ON league (week, tier, cohort);
+CREATE INDEX IF NOT EXISTS results_player ON results (player, created);
+
+-- Device sync: a short code that restores a profile on another device. Kept 30 days, one per player.
+CREATE TABLE IF NOT EXISTS sync (
+  code    TEXT PRIMARY KEY,
+  player  TEXT NOT NULL,
+  blob    TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sync_player ON sync (player);

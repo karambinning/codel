@@ -5,6 +5,7 @@ import { getPuzzle } from '../public/js/puzzles.js';
 import { renderRef, score, validGrid, countChars, MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE } from '../public/js/engine.js';
 import { cleanText, isClean } from './moderation.js';
 import { weekKey, prevWeek, themeFor } from '../public/js/weekly.js';
+import { versus, sync } from './versus.js';
 
 const PLAYER_RE = /^[a-f0-9]{32}$/;
 const NICK_RE = /^[A-Za-z0-9_\-]{2,16}$/;
@@ -22,11 +23,11 @@ const json = (data, status = 200, extra = {}) =>
   });
 const bad = (msg, status = 400) => json({ error: msg }, status);
 
-async function body(req) {
+async function body(req, max = 80000) {
   const len = +(req.headers.get('content-length') || 0);
-  if (len > 80000) throw new Error('too large');
+  if (len > max) throw new Error('too large');
   const txt = await req.text();
-  if (txt.length > 80000) throw new Error('too large');
+  if (txt.length > max) throw new Error('too large');
   return JSON.parse(txt || '{}');
 }
 
@@ -254,6 +255,13 @@ async function route(req, env, url) {
     await db.prepare('INSERT INTO feedback (player, kind, text, contact, page, ip, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(b.player, kind, text, cleanText(b.contact, 80), cleanText(b.page, 60), ipk, Date.now()).run();
     return json({ ok: true });
+  }
+
+  /* ---------- versus online (friends, inbox, groups, leagues) and device sync ---------- */
+  if ((path === '/api/vs' || path === '/api/sync') && method === 'POST') {
+    const b = await body(req, path === '/api/sync' ? 260000 : 20000);
+    const r = await (path === '/api/vs' ? versus : sync)(db, b, await hashIp(req, env), limit);
+    return json(r.data, r.status);
   }
 
   let m = /^\/api\/gallery\/(\d+)$/.exec(path);
