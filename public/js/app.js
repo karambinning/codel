@@ -2490,6 +2490,13 @@ function openHelp() {
   plasma = startPlasma($('#plasma'));
   setTheme(seasonal(), false);
   $('#helpBtn').addEventListener('click', openHelp);
+  // phones: the nav folds into a menu sheet
+  const menuB = $('#menuBtn'), navEl = $('#mainNav');
+  const menu = (v) => { document.body.classList.toggle('navopen', v); menuB.setAttribute('aria-expanded', String(v)); menuB.textContent = v ? '[× close]' : '[≡ menu]'; };
+  menuB.addEventListener('click', () => menu(!document.body.classList.contains('navopen')));
+  navEl.addEventListener('click', (e) => { if (e.target.closest('a, #helpBtn')) menu(false); });
+  addEventListener('hashchange', () => menu(false));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('navopen')) menu(false); });
   $('#fbLink').addEventListener('click', (e) => { e.preventDefault(); openFeedback(); });
   // music button opens a small panel: on/off + volume. M still switches it on/off.
   if (typeof store.vol === 'number') music.setVolume(store.vol);

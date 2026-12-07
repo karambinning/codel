@@ -701,3 +701,27 @@ label.abtn { cursor: pointer; }
 .tier-mega { color: var(--acc3, #f5c518); text-shadow: var(--glow); }
 .daily.mega { border-color: var(--acc3); }
 .daily.mega .win-top, .daily.mega .win-bot { color: var(--acc3); }
+
+/* ---------- phones: the nav folds into a menu sheet ---------- */
+.menubtn { display: none; background: none; border: 0; font: inherit; color: var(--acc); cursor: pointer; padding: 3px 4px; margin-left: auto; white-space: nowrap; }
+@media (max-width: 760px) {
+  .menubtn { display: inline-block; }
+  .bar .nav { display: none; }
+  body.navopen .bar .nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; position: fixed; top: 34px; left: 8px; right: 8px; z-index: 50;
+    background: var(--bg); border: 1px solid var(--frame); padding: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .6); margin: 0; overflow: visible; }
+  body.navopen .nav a, body.navopen .nav button { font-size: 14px; padding: 8px 6px; text-align: left; border: 1px dashed var(--dim); }
+  body.navopen .nav .k { display: inline; }
+  body.navopen .nav .lk { display: inline; }
+  body.navopen #helpBtn { font-size: 14px; }
+  body.navopen .nav .mlab { display: inline; }
+  .nav a.navlock { display: inline; }
+  .foot .by { display: none; }
+}
+body.navopen header.bar { z-index: 60; }
+@media (max-width: 760px) {
+  body.navopen .nav > :first-child { margin-left: 0; }
+  body.navopen .nav a, body.navopen .nav button { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  body.navopen .nav .k { display: none; }
+  body.navopen #helpBtn .k { display: inline; font-size: 13px; }
+  body.navopen .nav a.on { border-style: solid; }
+}
