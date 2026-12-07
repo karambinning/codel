@@ -1,17 +1,17 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207z';
-import { startPlasma, compileFormula } from './bg.js?v=20261207z';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207z';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207z';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207z';
-import { NEWS } from './news.js?v=20261207z';
-import { FEATURED, featuredById } from './featured.js?v=20261207z';
-import { music } from './music.js?v=20261207z';
-import { weekKey, themeFor } from './weekly.js?v=20261207z';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207z';
-import { ERAS, HITS } from './history.js?v=20261207z';
-import { encodeWall, decodeWall } from './wall.js?v=20261207z';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207z';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zb';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zb';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zb';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zb';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zb';
+import { NEWS } from './news.js?v=20261207zb';
+import { FEATURED, featuredById } from './featured.js?v=20261207zb';
+import { music } from './music.js?v=20261207zb';
+import { weekKey, themeFor } from './weekly.js?v=20261207zb';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zb';
+import { ERAS, HITS } from './history.js?v=20261207zb';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zb';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zb';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -654,8 +654,8 @@ function classicHome() {
   const first = ids.find((id) => !store.progress[id]?.done) || ids[0];
   const hero = heroEl({
     festive: false,
-    tagline: 'code the picture. three a day, plus a mega.',
-    sub: `classic · ${t} · ${TIERS.join(' / ')}`,
+    tagline: 'code the picture. three a day, plus a bonus.',
+    sub: `classic · ${t} · ${TIERS.map((k) => TIER_NAME[k]).join(' / ')}`,
     primary: first ? btn('PLAY TODAY', null, { href: `#/play/${first}`, primary: true }) : btn('STUDIO', null, { href: '#/studio', primary: true }),
     extra: seasonal() ? [btn('advent', null, { href: '#/' }), btn('studio', null, { href: '#/studio' })] : [btn('studio', null, { href: '#/studio' })],
     stat: `streak ${st.cur}  ·  best ${st.best}  ·  today ${doneN}/${ids.length}`,
@@ -667,7 +667,7 @@ function classicHome() {
     const p = getPuzzle(id), pr = store.progress[id];
     const art = h('div', { class: 'art' });
     const N = ids.length * 3, mega = p.tier === 'mega';
-    const lv = h('div', { class: `lvl tier-${p.tier}` }, h('span', { class: 'on', text: '█'.repeat((i + 1) * 3) }), h('span', { class: 'off', text: '░'.repeat(N - (i + 1) * 3) }), ` ${p.tier.toUpperCase()}`);
+    const lv = h('div', { class: `lvl tier-${p.tier}` }, h('span', { class: 'on', text: '█'.repeat((i + 1) * 3) }), h('span', { class: 'off', text: '░'.repeat(N - (i + 1) * 3) }), ` ${p.tierName.toUpperCase()}`);
     const label = pr?.done ? 'REVIEW' : pr?.runs?.length ? 'CONTINUE' : 'PLAY';
     const info = h('div', { class: 'dinfo' },
       lv,
@@ -675,8 +675,8 @@ function classicHome() {
       h('div', { class: 'meta2', text: `${p.w} x ${p.h} · ${pr?.done ? `best ${pr.best}%` : pr?.runs?.length ? `${pr.runs.length}/${MAX_RUNS} runs` : 'unplayed'}` }),
       h('span', { class: `abtn ${pr?.done ? '' : 'pri'}`, 'aria-hidden': 'true' }, h('span', { class: 'bb', text: '[ ' }), h('span', { class: 'bl', text: label }), h('span', { class: 'bb', text: ' ]' })));
     // the whole terminal window is the link: click anywhere on it to play
-    const card = win(mega ? `MEGA · ${p.title}` : `${i + 1}/${ids.length - (ids.length > 3 ? 1 : 0)} ${p.title}`, [art, info], { cls: `daily dlink ${mega ? 'mega' : ''}`, right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tier, tag: 'a' });
-    card.href = `#/play/${id}`; card.setAttribute('aria-label', `${label} ${p.tier}: ${p.title}`);
+    const card = win(mega ? `BONUS · ${p.title}` : `${i + 1}/${ids.length - (ids.length > 3 ? 1 : 0)} ${p.title}`, [art, info], { cls: `daily dlink ${mega ? 'mega' : ''}`, right: pr?.done ? `${tile(pr.best, false)} ${pr.best}%` : p.tierName, tag: 'a' });
+    card.href = `#/play/${id}`; card.setAttribute('aria-label', `${label} ${p.tierName}: ${p.title}`);
     cards.append(card);
     requestAnimationFrame(() => {
       const els = renderFrames(p).map((r) => gridEl(r, { cls: 'target', tint: true }));
@@ -709,7 +709,7 @@ ${p.given ? `${p.given}\n\n` : ''}function draw(x, y) {
   return ' '
 }
 `;
-  return `// ${p.kind === 'advent' ? `Door ${p.n} · ${p.title}` : `${p.title} (${p.tier})`}   ${p.w} x ${p.h}
+  return `// ${p.kind === 'advent' ? `Door ${p.n} · ${p.title}` : `${p.title} (${p.tierName})`}   ${p.w} x ${p.h}
 // return one character for every cell, ' ' = empty${p.budget ? `
 // budget: ${p.budget} chars (spaces and comments are free)` : ''}${p.frames ? `
 // ANIMATED: ${p.frames} frames. t goes 0 → ${p.frames - 1}/${p.frames}; every frame is scored` : ''}
@@ -765,7 +765,7 @@ function playView(id) {
   const festive = p.festive;
   setTheme(festive, true);
   const camp = p.kind === 'campaign', lesson = p.kind === 'lesson', vsP = p.kind === 'versus';
-  setNav(p.kind === 'advent' ? 'advent' : camp ? 'campaign' : lesson ? 'learn' : vsP ? 'versus' : 'classic', p.kind === 'advent' ? `door-${pad2(p.n)}` : camp ? `level-${p.n}` : lesson ? `lesson-${p.n}` : vsP ? `vs-${p.from.n || 'friend'}` : `daily-${p.tier}`);
+  setNav(p.kind === 'advent' ? 'advent' : camp ? 'campaign' : lesson ? 'learn' : vsP ? 'versus' : 'classic', p.kind === 'advent' ? `door-${pad2(p.n)}` : camp ? `level-${p.n}` : lesson ? `lesson-${p.n}` : vsP ? `vs-${p.from.n || 'friend'}` : `daily-${p.tierName}`);
   if (camp && !CAMPAIGN_OPEN && !(LOCAL && new URLSearchParams(location.search).has('campaign'))) return campaignLocked();
   if ((camp && !levelOpen(store, p.n)) || (lesson && !lessonOpen(store, p.n))) {
     setStatus('locked');
@@ -794,7 +794,7 @@ function playView(id) {
   const runsBox = h('div');
   const head = h('div', { class: 'ghead' },
     h('div', { style: null },
-      h('div', { class: 'path', html: null }, h('b', { text: p.kind === 'advent' ? `~/advent/door-${pad2(p.n)}` : camp ? `~/campaign/s1/level-${String(p.n).padStart(3, '0')}` : lesson ? `~/learn/lesson-${p.n}` : vsP ? `~/versus/${p.from.n || 'friend'}/round-${p.round}` : `~/classic/${p.date}/${p.tier}` }), ` · ${p.w}x${p.h}`),
+      h('div', { class: 'path', html: null }, h('b', { text: p.kind === 'advent' ? `~/advent/door-${pad2(p.n)}` : camp ? `~/campaign/s1/level-${String(p.n).padStart(3, '0')}` : lesson ? `~/learn/lesson-${p.n}` : vsP ? `~/versus/${p.from.n || 'friend'}/round-${p.round}` : `~/classic/${p.date}/${p.tierName}` }), ` · ${p.w}x${p.h}`),
       h('h1', { text: p.kind === 'advent' ? `${pad2(p.n)} · ${p.title}` : camp ? `level ${p.n}${p.boss ? ' · boss' : ''} · ${p.title}` : lesson ? `lesson ${p.n} · ${p.title}` : vsP ? `${p.from.n || 'a friend'}: ${p.title}` : p.title })),
     runsBox);
 
@@ -987,7 +987,7 @@ const codeLine = (p, pr) => {
 /* ---------- result dialog ---------- */
 function shareText(p, pr) {
   const tiles = pr.runs.map((v) => tile(v, p.festive)).join('');
-  const name = p.kind === 'advent' ? `Codel 🎄 Door ${p.n}` : p.kind === 'campaign' ? `Codel season 1 · level ${p.n}` : p.kind === 'lesson' ? `Codel learn · lesson ${p.n}` : `Codel ${p.date} ${p.tier}`;
+  const name = p.kind === 'advent' ? `Codel 🎄 Door ${p.n}` : p.kind === 'campaign' ? `Codel season 1 · level ${p.n}` : p.kind === 'lesson' ? `Codel learn · lesson ${p.n}` : `Codel ${p.date} ${p.tierName}`;
   const c = codePct(p, pr), n = countChars(pr.bestCode || '');
   return `${name} · ${tierName(pr.best, p.festive)}\n${tiles} visual ${pr.best}% · code ${c ?? '--'}%\n${pr.runs.length}/${MAX_RUNS} runs${n ? ` · ${n} chars` : ''}\n${location.origin}${location.pathname}`;
 }
@@ -1016,7 +1016,7 @@ function nextTarget(p) {
   }
   if (p.kind === 'versus') return { label: 'friends ▶', href: '#/versus/friends' };
   const nx = classicIds(p.date).find((id) => id !== p.id && !store.progress[id]?.done);
-  return nx ? { label: `${getPuzzle(nx)?.tier || 'next'} ▶`, href: `#/play/${nx}` } : { label: 'classic ▶', href: '#/classic' };
+  return nx ? { label: `${getPuzzle(nx)?.tierName || 'next'} ▶`, href: `#/play/${nx}` } : { label: 'classic ▶', href: '#/classic' };
 }
 function nextLink(p) { const t = nextTarget(p); return btn(t.label, () => { closeRes(); location.hash = t.href; }, { primary: true, title: 'Next (N)' }); }
 const closeRes = () => { const d = $('#resDlg'); if (d.open) d.close(); };
@@ -1074,7 +1074,7 @@ function resultDialog(p, pr) {
     extra: [versusEl(p, pr), h('pre', { class: 'share-pre', text })],
     buttons: [nextLink(p), btn('share', () => doShare(text)), btn('share video', (e) => shareVideo(p, pr, e.currentTarget), { title: 'A short video of your picture being built, with both scores' }),
       camp && pr.best < 100 ? btn('try again', again) : '',
-      camp ? '' : btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% visual · ${cp ?? 0}% code on ${p.kind === 'advent' ? `Codel door ${p.n}` : `today's ${p.tier} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
+      camp ? '' : btn('challenge a friend', () => doShare(`Can you beat my ${pr.best}% visual · ${cp ?? 0}% code on ${p.kind === 'advent' ? `Codel door ${p.n}` : `today's ${p.tierName} Codel`}?\n${challengeUrl(p, pr)}`), { title: 'Send a link: they play the same picture and see your score to beat' }),
       pr.bestRows ? btn('set as wallpaper', () => wallpaperDialog({ rows: pr.bestRows, code: pr.bestCode || '', w: p.w, h: p.h, title: p.title })) : '',
       btn('close', () => closeRes())],
     side,
@@ -1606,7 +1606,7 @@ function statsView() {
     return h('div', { class: open && pr?.runs?.length ? `tlt-${tlOf(pr.best || 0)}` : '', text: `${pad2(d.n)} ${d.title.padEnd(18).slice(0, 18)} ${open ? `${bar(pr?.best || 0, 12)} ${String(pr?.best || 0).padStart(3)}%${pr?.done ? '' : pr?.runs?.length ? ' ..' : ''}` : '░ locked'}` });
   }));
   const hist = Object.entries(store.progress).filter(([id, p]) => id.startsWith('daily') && p.runs.length).sort((a, b) => (a[0] < b[0] ? 1 : -1));
-  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); const c = p.done ? codePct(q, p) : null; return h('div', {}, `${q.date} ${q.tier.padEnd(6)} ${p.runs.map((v) => tile(v, false)).join('')} `, h('span', { class: `tlt-${tlOf(p.best)}`, text: `v ${String(p.best).padStart(3)}%` }), ' · ', h('span', { class: c == null ? 'muted' : `tlt-${tlOf(c)}`, text: `c ${String(c ?? '--').padStart(3)}%` })); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
+  const daily = h('div', { class: 'hist' }, ...(hist.length ? hist.map(([id, p]) => { const q = getPuzzle(id); const c = p.done ? codePct(q, p) : null; return h('div', {}, `${q.date} ${(q.tierName || q.tier).padEnd(6)} ${p.runs.map((v) => tile(v, false)).join('')} `, h('span', { class: `tlt-${tlOf(p.best)}`, text: `v ${String(p.best).padStart(3)}%` }), ' · ', h('span', { class: c == null ? 'muted' : `tlt-${tlOf(c)}`, text: `c ${String(c ?? '--').padStart(3)}%` })); }) : [h('div', { class: 'muted', text: 'no classic puzzles played yet' })]));
   const nickIn = h('input', { maxlength: 16, value: store.nick || '', placeholder: 'leaderboard name', 'aria-label': 'Leaderboard name' });
   nickIn.addEventListener('change', () => { store.nick = nickIn.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16); nickIn.value = store.nick; save(); toast('name saved'); });
   const advW = win('ADVENT', adv, { cls: 'scroll', right: `${ADVENT.filter((d) => store.progress[adventId(d.n)]?.done).length}/25` });
@@ -2726,7 +2726,7 @@ async function vsSync() {
     let text = '', href = '#/versus';
     if (it.kind === 'challenge' && getPuzzle(String(bd.puzzle || ''))) {
       const pz = getPuzzle(bd.puzzle), pct = Math.max(0, Math.min(100, Math.floor(+bd.pct) || 0)), runs = Math.max(1, Math.min(MAX_RUNS, Math.floor(+bd.runs) || 1));
-      text = `challenges you: ${pct}% on ${pz.kind === 'advent' ? `door ${pz.n}` : `${pz.date} ${pz.tier}`}. beat it`;
+      text = `challenges you: ${pct}% on ${pz.kind === 'advent' ? `door ${pz.n}` : `${pz.date} ${pz.tierName}`}. beat it`;
       href = `#/c/${pz.id}/${pct}/${runs}/${from.n || 'friend'}`;
     } else if (it.kind === 'pic' && typeof bd.link === 'string' && /^[A-Za-z0-9_-]{20,6000}$/.test(bd.link)) { text = `sent you a picture: open it to play`; href = `#/vs/p/${bd.link}`; }
     else if (it.kind === 'nudge') { text = 'nudged you: your move in versus'; href = '#/versus/friends'; }
@@ -2973,13 +2973,13 @@ function challengeView(id, pct, runs, nick) {
   if (!p || !(pct >= 0 && pct <= 100) || !(runs >= 1 && runs <= MAX_RUNS)) return notFound();
   const festive = p.kind === 'advent';
   setTheme(festive, true); setNav('', 'challenge'); setStatus(`challenge from ${nick}`);
-  if (!store.challenges[id]) inboxAdd({ key: `ch-${id}-${nick}`, kind: 'challenge', from: { n: nick, a: '(^_^)' }, text: `challenged you: ${pct}% in ${runs} on ${p.kind === 'advent' ? `door ${p.n}` : `${p.date} ${p.tier}`}`, href: `#/c/${id}/${pct}/${runs}/${nick}`, read: true });
+  if (!store.challenges[id]) inboxAdd({ key: `ch-${id}-${nick}`, kind: 'challenge', from: { n: nick, a: '(^_^)' }, text: `challenged you: ${pct}% in ${runs} on ${p.kind === 'advent' ? `door ${p.n}` : `${p.date} ${p.tierName}`}`, href: `#/c/${id}/${pct}/${runs}/${nick}`, read: true });
   store.challenges[id] = { nick, pct, runs, t: Date.now() };
   const keys = Object.keys(store.challenges); // keep the last 30
   if (keys.length > 30) keys.sort((a, b) => store.challenges[a].t - store.challenges[b].t).slice(0, keys.length - 30).forEach((k) => delete store.challenges[k]);
   save();
   const mine = store.progress[id];
-  const name = festive ? `door ${p.n}: ${p.title}` : `${p.date} · ${p.tier} · ${p.title}`;
+  const name = festive ? `door ${p.n}: ${p.title}` : `${p.date} · ${p.tierName} · ${p.title}`;
   const r = mine?.done ? vs({ pct: mine.best, runs: mine.runs.length }, { pct, runs }) : null;
   const body = [
     h('p', { class: 'acc', text: `# ${nick} challenges you` }),

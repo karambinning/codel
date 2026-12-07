@@ -1134,6 +1134,8 @@ const MEGA = [
 
 export const STANDARD = { easy: EASY, medium: MEDIUM, hard: HARD, mega: MEGA };
 export const TIERS = ['easy', 'medium', 'hard', 'mega'];
+/** What players see: the 4th daily is called BONUS (its internal id stays 'mega' so saves and links keep working). */
+export const TIER_NAME = { easy: 'easy', medium: 'medium', hard: 'hard', mega: 'bonus' };
 /** Code budget per tier in golf chars (whitespace and comments are free). null = only the global MAX_CODE.
  *  A pool item may override its tier's budget with its own `budget` field (the ART set in medium uses 1000). */
 export const BUDGET = { easy: null, medium: 400, hard: 1000, mega: null };
@@ -1264,9 +1266,9 @@ export function getPuzzle(id) {
   if (m && m[1] >= LAUNCH) {
     const s = standardFor(m[1], +m[2] - 1);
     return {
-      id, kind: 'daily', tier: s.tier, title: s.title, hint: '', w: s.w, h: s.h, date: m[1], festive: false,
-      desc: s.desc || { easy: 'one rule · one character', medium: 'a picture in slope characters', hard: 'ascii art', mega: 'the boss picture: no budget, no mercy' }[s.tier],
-      label: `${m[1]} · ${s.tier}`, palette: s.palette,
+      id, kind: 'daily', tier: s.tier, tierName: TIER_NAME[s.tier], title: s.title, hint: '', w: s.w, h: s.h, date: m[1], festive: false,
+      desc: s.desc || { easy: 'one rule · one character', medium: 'a picture in slope characters', hard: 'ascii art', mega: 'the bonus picture: animated, no budget, no mercy' }[s.tier],
+      label: `${m[1]} · ${TIER_NAME[s.tier]}`, palette: s.palette,
       draw: (x, y, W, H, t) => s.draw(x, y, W, H, s.palette, s.v, t || 0), src: refSrc(s.draw, s.lib, s.palette, s.v), v: s.v, budget: budgetFor(s, s.tier),
       frames: s.frames || 0,
     };
