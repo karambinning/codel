@@ -1,7 +1,7 @@
 // History "try it" toys: one small hands-on piece per stop, written from scratch for Codel.
 // Each toy is make(root, ctx) -> stop(). ctx: { reduce, runCode }. No network, no storage, no eval of page code
 // (the JavaScript toy runs player code in the same locked worker the puzzles use).
-import { h } from './ui.js?v=20261207zk';
+import { h } from './ui.js?v=20261207zl';
 
 const pre = (cls = '') => h('pre', { class: `tpre ${cls}` });
 const b = (label, on, title) => h('button', { type: 'button', class: 'abtn small', title: title || null, onclick: on }, h('span', { class: 'bb', text: '[' }), h('span', { class: 'bl', text: label }), h('span', { class: 'bb', text: ']' }));

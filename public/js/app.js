@@ -1,19 +1,19 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zk';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zk';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zk';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zk';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zk';
-import { NEWS } from './news.js?v=20261207zk';
-import { FEATURED, featuredById } from './featured.js?v=20261207zk';
-import { music } from './music.js?v=20261207zk';
-import { weekKey, themeFor } from './weekly.js?v=20261207zk';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zk';
-import { ERAS, HITS } from './history.js?v=20261207zk';
-import { DEEP } from './history-deep.js?v=20261207zk';
-import { TRY } from './tryit.js?v=20261207zk';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zk';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zk';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zl';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zl';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zl';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zl';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zl';
+import { NEWS } from './news.js?v=20261207zl';
+import { FEATURED, featuredById } from './featured.js?v=20261207zl';
+import { music } from './music.js?v=20261207zl';
+import { weekKey, themeFor } from './weekly.js?v=20261207zl';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zl';
+import { ERAS, HITS } from './history.js?v=20261207zl';
+import { DEEP } from './history-deep.js?v=20261207zl';
+import { TRY } from './tryit.js?v=20261207zl';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zl';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zl';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -597,7 +597,7 @@ function campaignLocked() {
     });
   };
   paint();
-  const iv = setInterval(() => { tick(); if (!reduce) paint(); }, reduce ? 1000 : 140); onCleanup(() => clearInterval(iv));
+  const iv = setInterval(() => { if (document.hidden) return; tick(); if (!reduce) paint(); }, reduce ? 1000 : 140); onCleanup(() => clearInterval(iv));
   const list = h('div', { class: 'glitch', 'aria-label': 'Season 1 chapters: locked until release' }, ...lines.map((L) => L.el));
   main.replaceChildren(h('div', { class: 'page center learn camp-lock' }, win('CAMPAIGN.SH', [
     h('p', { class: 'acc', text: '> season 1 unlocks in' }),
@@ -2447,7 +2447,7 @@ function historyView(sub, id) {
   stage.addEventListener('pointercancel', () => { sw = null; });
   // the timecode ticks like the portfolio's
   const t0 = performance.now();
-  const tcTick = setInterval(() => { const s2 = Math.floor((performance.now() - t0) / 1000), ff = Math.floor(((performance.now() - t0) % 1000) / 40); tc.textContent = [Math.floor(s2 / 3600), Math.floor(s2 / 60) % 60, s2 % 60, ff].map((v) => String(v).padStart(2, '0')).join(':'); }, 120);
+  const tcTick = setInterval(() => { if (document.hidden) return; const s2 = Math.floor((performance.now() - t0) / 1000), ff = Math.floor(((performance.now() - t0) % 1000) / 40); tc.textContent = [Math.floor(s2 / 3600), Math.floor(s2 / 60) % 60, s2 % 60, ff].map((v) => String(v).padStart(2, '0')).join(':'); }, 120);
   onCleanup(() => { clearInterval(tcTick); stopToy(); });
   rail.title = `${N} stops · ${interactive} you can try`;
   main.replaceChildren(wrap);
@@ -3227,7 +3227,7 @@ function showFitDbg() {
   sizeShell();
   // content that changes later (fonts, a list loading, a panel opening) only ever steps the size down
   document.fonts?.ready.then(fitGuardSoon);
-  new MutationObserver(() => { clearTimeout(mutT); mutT = setTimeout(() => { if (overflowing()) fitGuard(true); }, 250); }).observe($('#main') || document.body, { childList: true, subtree: true });
+  new MutationObserver((recs) => { if (recs.every((r) => r.target.closest?.('.grid, .hvtc, .hstxt, .glitch, .tlrow, .countdown, .bigscore'))) return; clearTimeout(mutT); mutT = setTimeout(() => { if (overflowing()) fitGuard(true); }, 250); }).observe($('#main') || document.body, { childList: true, subtree: true });
 }
 function routeInner() {
   cleanup.forEach((f) => { try { f(); } catch (e) { /* ignore */ } }); cleanup = [];
