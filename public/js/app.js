@@ -1,19 +1,19 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zh';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zh';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zh';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zh';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zh';
-import { NEWS } from './news.js?v=20261207zh';
-import { FEATURED, featuredById } from './featured.js?v=20261207zh';
-import { music } from './music.js?v=20261207zh';
-import { weekKey, themeFor } from './weekly.js?v=20261207zh';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zh';
-import { ERAS, HITS } from './history.js?v=20261207zh';
-import { DEEP } from './history-deep.js?v=20261207zh';
-import { TRY } from './tryit.js?v=20261207zh';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zh';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zh';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zi';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zi';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zi';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zi';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zi';
+import { NEWS } from './news.js?v=20261207zi';
+import { FEATURED, featuredById } from './featured.js?v=20261207zi';
+import { music } from './music.js?v=20261207zi';
+import { weekKey, themeFor } from './weekly.js?v=20261207zi';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zi';
+import { ERAS, HITS } from './history.js?v=20261207zi';
+import { DEEP } from './history-deep.js?v=20261207zi';
+import { TRY } from './tryit.js?v=20261207zi';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zi';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zi';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -175,7 +175,7 @@ function gridEl(rows, { cls = '', marks = null, tint = false } = {}) {
 }
 
 /** Put a grid inside a box and keep it scaled to fit. */
-function fitInto(box, grid, w, h, { max = 22, min = 4 } = {}) {
+function fitInto(box, grid, w, h, { max = 22, min = 1 } = {}) {
   box.classList.add('fitbox');
   box.replaceChildren(grid);
   const fit = () => {
@@ -721,6 +721,17 @@ function draw(x, y${p.frames ? ', t' : ''}) {
 `;
 }
 
+/** Saved code that still starts with an old starter header (a puzzle that grew, e.g. the bonus went 80x32 → 100x40
+    and 8 → 12 frames) gets the current header; the player's own code below it is kept as it is. */
+function freshHeader(p, code) {
+  const m = /^\/\/ .*?(\d+) x (\d+)\n((?:\/\/.*\n)*)/.exec(code);
+  if (!m) return code;
+  const stale = +m[1] !== p.w || +m[2] !== p.h || (p.frames && !m[3].includes(`${p.frames} frames`));
+  if (!stale) return code;
+  const head = /^((?:\/\/.*\n)+)/.exec(starter(p))[1];
+  return head + code.slice(m[0].length);
+}
+
 const SYMS = ['(', ')', '{', '}', '[', ']', "'", '=', '<', '>', '?', ':', '+', '-', '*', '/', '%', '|', '&', '!', ';', 'x', 'y', 'W', 'H', 'abs'];
 function codeEditor(value, { onRun, onChange } = {}) {
   const ta = h('textarea', { class: 'code', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', 'aria-label': 'Your code', maxlength: MAX_CODE });
@@ -784,6 +795,7 @@ function playView(id) {
   const tFrames = renderFrames(p), target = tFrames[0], anim = tFrames.length > 1;
   const pr = prog(id);
   if (!pr.code) pr.code = starter(p);
+  else pr.code = freshHeader(p, pr.code);
   // the no-code draw mode is gone: every picture is made with code. Old saves still load:
   // painted cells are dropped (they used to stay on YOURS after going back to code), and an
   // unfinished hand-painted attempt starts fresh so its runs count again.
@@ -802,7 +814,7 @@ function playView(id) {
 
   // --- target + yours
   const tBox = h('div'), yBox = h('div');
-  const tWin = win('TARGET', tBox, { right: anim ? `${p.w}x${p.h} · ${tFrames.length} frames` : `${p.w}x${p.h}` });
+  const tWin = win('TARGET', tBox, { right: anim ? `${p.w}x${p.h} · ${tFrames.length} frames` : `${p.w}x${p.h}`, foot: "· = empty: return ' '" });
   const yWin = win('YOURS', yBox, { right: '' });
   const blank = Array(p.h).fill(' '.repeat(p.w));
   let setY = null, stopY = () => {}, bestFrames = null;
@@ -815,7 +827,7 @@ function playView(id) {
   const tierTxt = h('span', { class: 'tier' });
   const tiers = h('div', { class: 'tiers', text: (festive ? TIERS_FESTIVE : TIERS_STANDARD).slice().reverse().map(([m, n]) => n.toLowerCase()).join(' > ') });
   const codeTxt = h('div', { class: 'small muted codeacc' });
-  const scoreWin = win('SCORE', h('div', { class: 'lamps' }, vLamp.el, cLamp.el, h('div', { class: 'small' }, tierTxt), codeTxt, tiers), { right: 'best run counts' });
+  const scoreWin = win('SCORE', h('div', { class: 'lamps' }, vLamp.el, cLamp.el, h('div', { class: 'small' }, tierTxt), codeTxt, tiers), { right: 'your best run' });
   const paintCode = () => {
     const c = codePct(p, pr), par = parOf(p);
     cLamp.set(pr.runs.length && c != null ? c : null);
@@ -843,7 +855,8 @@ function playView(id) {
   addEventListener('keydown', nKey); onCleanup(() => removeEventListener('keydown', nKey));
   const hintBtn = btn('hint', () => { log(`hint: ${p.hint || 'Look at which cells are inked. Find the rule.'}`, 'you'); }, {});
   const resetBtn = btn('reset', () => { ed.set(starter(p)); pr.code = ed.ta.value; save(); toast('code reset to the starter'); }, {});
-  const actions = h('div', { class: 'actions' }, nextBtn, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, h('span', { style: null }), charsEl);
+  const studioBtn = btn('studio', () => openInStudio(ed.ta.value, p.w, p.h, `your ${p.title} code`), { title: 'Take this code to the studio: no runs, no budget, no score, just make it' });
+  const actions = h('div', { class: 'actions' }, nextBtn, runBtn, finBtn, resBtn, p.hint ? hintBtn : '', resetBtn, studioBtn, h('span', { style: null }), charsEl);
   const edWin = win('DRAW.JS', [ed.box, ed.syms, actions], { cls: 'flex', right: '⌘/ctrl + enter = run' });
 
   // --- stdout
@@ -886,7 +899,7 @@ function playView(id) {
     if (busy) return;
     const code = ed.ta.value;
     if (code.length > MAX_CODE) return toast(`code is over ${MAX_CODE} chars`);
-    if (p.budget && countChars(code) > p.budget) return toast(`over the ${p.budget} char budget: find the pattern (this run was not used)`);
+    if (overBudget(p, code)) log(camp || lesson ? `over the ${p.budget} char budget by ${countChars(code) - p.budget}: this run is practice. get under the budget to clear the level.` : `over the ${p.budget} char budget by ${countChars(code) - p.budget}: it still runs, but code accuracy is capped at 50%. find the pattern to get it under.`);
     busy = true; runBtn.disabled = true; setMode('RUN');
     log(`$ node draw.js`, 'you');
     const r = await runCode(code, p.w, p.h, tFrames.length);
@@ -895,7 +908,8 @@ function playView(id) {
     const rows = (r.rows && r.rows.length === p.h) ? r.rows : blank;
     const frames = anim ? (Array.isArray(r.frames) && r.frames.length === tFrames.length && r.frames.every((g) => g && g.length === p.h) ? r.frames : tFrames.map(() => rows)) : [rows];
     const pct = anim ? scoreFrames(tFrames, frames) : score(target, rows);
-    const practice = finished();
+    // campaign levels are about fitting the budget: over it, a run is free practice and doesn't count
+    const practice = finished() || ((camp || lesson) && overBudget(p, code));
     if (!practice) {
       pr.runs.push(pct);
       if (pct >= pr.best || !pr.bestRows) { pr.best = Math.max(pr.best, pct); pr.bestRows = rows; pr.bestCode = code; bestFrames = anim ? frames : null; }
@@ -906,9 +920,8 @@ function playView(id) {
     setY(g);
     await decode([...g.querySelectorAll('.gr')], rows, 480);
     if (anim) showYoursAnim(frames); else showYours(rows, diff(target, rows));
-    paintScore(pct, true);
-    tierTxt.textContent = tierName(pct, festive);
-    const runC = codeScore({ chars: countChars(code), par: parOf(p), runs: practice ? 1 : pr.runs.length, visual: pct });
+    paintScore(pr.best, true); // the panel always shows your best run (visual and code from the same run); this run is in the log
+    const runC = capBudget(p, code, codeScore({ chars: countChars(code), par: parOf(p), runs: practice ? 1 : pr.runs.length, visual: pct }));
     log(`visual ${pct}%  ${tierName(pct, festive)}  ·  code ${runC}% (${countChars(code)} chars${parOf(p) ? ` / par ${parOf(p)}` : ''})  (${r.ms ?? '?'}ms)${practice ? '  [practice]' : ''}`, pct === 100 ? 'ok' : '');
     busy = false; runBtn.disabled = false; setMode(document.activeElement === ed.ta ? 'INSERT' : 'NORMAL');
     if (!practice && (pct === 100 || pr.runs.length >= MAX_RUNS)) await finish(false);
@@ -979,7 +992,10 @@ function tweenLamp(l, to, ms = 700, skipped = () => false) {
 /** Par: the character count to beat. The reference solution, or in versus the friend's own code. */
 const parOf = (p) => (p.kind === 'versus' ? +p.made || 0 : p.src ? countChars(p.src) : 0);
 /** Code accuracy of the best run, or null for old hand-painted solves (they had no code). */
-const codePct = (p, pr) => (pr.assisted ? null : codeScore({ chars: countChars(pr.bestCode || ''), par: parOf(p), runs: pr.runs.length, visual: pr.best }));
+/** Over a puzzle's budget, code still runs and is scored for the picture: only code accuracy is capped, at 50%. */
+const overBudget = (p, code) => !!p.budget && countChars(code || '') > p.budget;
+const capBudget = (p, code, c) => (overBudget(p, code) ? Math.min(c, 50) : c);
+const codePct = (p, pr) => (pr.assisted ? null : capBudget(p, pr.bestCode, codeScore({ chars: countChars(pr.bestCode || ''), par: parOf(p), runs: pr.runs.length, visual: pr.best })));
 const codeLine = (p, pr) => {
   const c = codePct(p, pr), n = countChars(pr.bestCode || ''), par = parOf(p);
   if (c == null) return 'code accuracy: none (solved by hand before draw mode was retired)';
@@ -1430,6 +1446,7 @@ function studioView() {
   function run() {
     out.replaceChildren();
     log('$ run studio.js', 'you');
+    if (ed.ta.value.length > STUDIO_MAX_CODE) { log(`error: code is over ${STUDIO_MAX_CODE} chars (${ed.ta.value.length}). trim it to run.`, 'err'); setStatus('studio · too long'); return; }
     live.run(ed.ta.value, size[0], size[1]);
     setTimeout(() => live.focus(), 50);
   }
@@ -2273,7 +2290,9 @@ function openInStudio(code, w, hh, what) {
   const st = store.studio;
   const kept = backupStudio(st.code);
   st.code = code; st.v2 = 1;
-  const i = SIZES.findIndex(([a, b]) => a === w && b === hh); if (i >= 0) st.size = i;
+  let i = SIZES.findIndex(([a, b]) => a === w && b === hh);
+  if (i < 0) i = SIZES.findIndex(([a, b]) => a >= w && b >= hh); // the smallest canvas the picture fits in
+  if (i >= 0) st.size = i;
   save(); location.hash = '#/studio';
   toast(kept ? `${what} is in the studio. your old code is safe: code book > my code` : `${what} is in the studio`);
 }
@@ -2318,7 +2337,7 @@ function playHit(hit) {
 function historyView(sub, id) {
   setTheme(false, true); setNav('history', 'history');
   const want = sub === 'hits' ? id : sub; // old #/history/hits/<id> links still land on the right stop
-  let at = Math.max(0, TIMELINE.findIndex((x) => x.id === want)), stopToy = () => {}, moreOpen = false;
+  let at = Math.max(0, TIMELINE.findIndex((x) => x.id === want)), stopToy = () => {}, stopType = () => {}, moreOpen = false;
   const N = TIMELINE.length, interactive = TIMELINE.filter((x) => x.kind === 'hit' || x.try).length;
   // top bar: mark, channel + title, timecode
   const ch = h('span', { class: 'hvch' }), tc = h('span', { class: 'hvtc', 'aria-hidden': 'true' });
@@ -2398,7 +2417,9 @@ function historyView(sub, id) {
     count.textContent = `${at + 1} / ${N}`;
     prevB.disabled = at === 0; nextB.disabled = at === N - 1;
     if (!reduceMo() && !first) { card.classList.remove('in-l', 'in-r'); void card.offsetWidth; card.classList.add(at > was ? 'in-r' : 'in-l'); }
-    typeInto(status.querySelector('.hstxt'), `${x.year} · ${x.title.toLowerCase()}${x.kind === 'hit' ? ' · runnable' : x.try ? ' · try it' : ''}`, { cps: 90 });
+    stopType(); const stEl = status.querySelector('.hstxt'); stEl.textContent = '';
+    const st0 = typeInto(stEl, `${x.year} · ${x.title.toLowerCase()}${x.kind === 'hit' ? ' · runnable' : x.try ? ' · try it' : ''}`, { cps: 90 });
+    stopType = () => { st0(); };
     setStatus(`history · ${at + 1}/${N} · ${x.year} · ${x.title}`);
     history.replaceState(null, '', `#/history/${x.id}`);
   }
@@ -3063,7 +3084,7 @@ function vsMakeView(fid) {
     // online: it also lands straight in their versus inbox
     if (fr && VS_ON()) vsApi('send', { to: fid, kind: 'pic', body: { link: url.split('#/vs/p/')[1] } }).then((r) => { if (r && !r.error) toast(`sent to ${fr.n || 'your friend'}'s inbox, and the link is copied`); });
     copyLink(url, 'link copied: send it to your friend');
-    $('#resBody').replaceChildren(win('SENT', h('div', {},
+    $('#resBody').replaceChildren(win('LINK READY', h('div', {},
       h('p', { text: `your picture "${payload.title}" is ready. send this link${fr ? ` to ${fr.n || 'your friend'}` : ' to anyone'}:` }),
       h('pre', { class: 'share-pre small', text: url.length > 160 ? `${url.slice(0, 160)}...` : url }),
       h('div', { class: 'row' }, btn('copy link again', () => copyLink(url), { primary: true }), btn('versus', () => { closeRes(); location.hash = '#/versus'; })),
@@ -3374,6 +3395,7 @@ function openHelp() {
     const v = $('#nickInput').value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
     store.nick = v; store.seenHelp = 1; save();
   });
+  addEventListener('hashchange', () => { for (const id of ['#helpDlg', '#fbDlg']) { const d = $(id); if (d && d.open) d.close(); } });
   $('#resDlg').addEventListener('click', (e) => { if (e.target.id === 'resDlg') e.target.close(); });
   addEventListener('hashchange', () => swapTheme(route));
   // New day (midnight, or waking a laptop the next morning): reload the home screens so new puzzles and doors appear.
