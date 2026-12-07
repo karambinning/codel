@@ -14,7 +14,7 @@ export function normChar(c) {
 }
 
 /** Frames in an animated puzzle (mega). t runs 0, 1/F, ... (F-1)/F, so the loop is seamless. */
-export const FRAMES = 8;
+export const FRAMES = 12;
 export const frameT = (f, n) => (n > 1 ? f / n : 0);
 /** Render a puzzle's reference draw(x, y, W, H, t) into an array of strings (frame f of an animated one). */
 export function renderRef(p, f = 0) {

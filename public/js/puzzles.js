@@ -883,7 +883,11 @@ const HARD = [
 /* ------------------------------------------------------------------ */
 
 // 16-step brightness ramp, v in 0..1.
-function RAMP(v) { return ' .,-~:;=!*oO#%@$'[max(0, min(15, floor(v * 16)))]; }
+// 69 tones from dark to bright, so light falls off smoothly instead of in a few bands.
+function RAMP(v) {
+  const R = " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+  return R[max(0, min(R.length - 1, floor(v * R.length)))];
+}
 
 // Ray-march one ray per cell. sdf(x, y, z) is the distance to the scene; shade(p, n, d, t) turns a hit into 0..1
 // (or a glyph); sky(d, x, y) does the same for misses. Each finished picture is cached under key.
@@ -933,7 +937,7 @@ function STILL(V) {
     return min(sp, to, bx);
   };
   const sdf = (x, y, z) => min(y, obj(x, y, z));
-  return RAY('still' + V, 80, 32, [4.5 * sin(V[2] - .5), 2.4, -5], [0, .9, .7], 1.9, sdf, (p, n, d) => {
+  return RAY('still' + V, 100, 40, [4.5 * sin(V[2] - .5), 2.4, -5], [0, .9, .7], 1.9, sdf, (p, n, d) => {
     const sh = SOFT(sdf, p, L, 10), dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * sh;
     let ao = 0; for (let i = 1; i < 5; i++) ao += (i * .1 - sdf(p[0] + n[0] * i * .1, p[1] + n[1] * i * .1, p[2] + n[2] * i * .1)) / i;
     const fl = p[1] < obj(...p), k = fl ? ((floor(p[0]) + floor(p[2])) & 1 ? .5 : .38) * max(0, 1 - hypot(p[0], p[2] - 1) / 12) : 1;
@@ -955,7 +959,7 @@ function MIRROR(V) {
     const dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]), hx = L[0] - d[0], hy = L[1] - d[1], hz = L[2] - d[2], hl = hypot(hx, hy, hz);
     return .18 + .7 * dif + .25 * max(0, -n[1]) + .6 * pow(max(0, (n[0] * hx + n[1] * hy + n[2] * hz) / hl), 24);
   };
-  return RAY('mirror' + V, 80, 32, [0, 3.2, -7], [0, 1.5, 0], 1.6, sdf, (p, n, d, t) => {
+  return RAY('mirror' + V, 100, 40, [0, 3.2, -7], [0, 1.5, 0], 1.6, sdf, (p, n, d, t) => {
     if (p[1] > tor(...p)) return lit(p, n, d);
     const k = (floor(p[0] * .9 + V[2] * 2) + floor(p[2] * .9)) & 1, r = [d[0], -d[1], d[2]], fog = max(0, 1 - t / 22);
     let s = .02, h = 1;
@@ -984,7 +988,7 @@ function SPONGE(V) {
     }
     return d;
   };
-  return RAY('sponge' + V, 80, 32, [0, 0, -3.7], [0, 0, 0], 1.6, sdf, (p, n) => {
+  return RAY('sponge' + V, 100, 40, [0, 0, -3.7], [0, 0, 0], 1.6, sdf, (p, n) => {
     const dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * (.3 + .7 * SOFT(sdf, p, L, 16));
     let ao = 0; for (let i = 1; i < 5; i++) ao += (i * .04 - sdf(p[0] + n[0] * i * .04, p[1] + n[1] * i * .04, p[2] + n[2] * i * .04)) / i;
     return (.1 + .9 * dif) * max(.3, 1 - ao * 4);
@@ -1000,16 +1004,16 @@ function RINGS(V) {
   const ring = (o, d) => { const dn = d[0] * N[0] + d[1] * N[1] + d[2] * N[2], t = -(o[0] * N[0] + o[1] * N[1] + o[2] * N[2]) / dn; return t > 0 ? [t, hypot(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t)] : [-1, 0]; };
   const ball = (o, d, c, r) => { const p = [o[0] - c[0], o[1] - c[1], o[2] - c[2]], b = p[0] * d[0] + p[1] * d[1] + p[2] * d[2], q = b * b - p[0] * p[0] - p[1] * p[1] - p[2] * p[2] + r * r; return q > 0 && -b - sqrt(q) > 0 ? -b - sqrt(q) : -1; };
   const ph = (V[3] || 0) * 2 * PI + V[2] * 6, M = [2.3 * cos(ph), 1.45 - V[2] * .5, 1.2 * sin(ph)], E = [0, 0, -4.5], B = [];
-  for (let y = 0; y < 32; y++) {
+  for (let y = 0; y < 40; y++) {
     let row = '';
-    for (let x = 0; x < 80; x++) {
-      const dx = (x + .5 - 40) / 32 * .45, dy = (16 - y - .5) / 16 * .45, dl = hypot(dx, dy, 1), d = [dx / dl, dy / dl, 1 / dl];
+    for (let x = 0; x < 100; x++) {
+      const dx = (x + .5 - 50) / 40 * .45, dy = (20 - y - .5) / 20 * .45, dl = hypot(dx, dy, 1), d = [dx / dl, dy / dl, 1 / dl];
       const ts = ball(E, d, [0, 0, 0], 1), [tr, rr] = ring(E, d), tm = ball(E, d, M, .28);
       let v = (x * 17 + y * 31) % 53 ? 0 : (x * 7 + y) % 3 ? .1 : .6;
       if (tm > 0) { const n = [E[0] + d[0] * tm - M[0], E[1] + d[1] * tm - M[1], E[2] + d[2] * tm - M[2]].map((c) => c / .28); v = .05 + .8 * max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]); }
       if (ts > 0 && (tm < 0 || ts < tm)) {
         const p = [d[0] * ts, d[1] * ts, E[2] + d[2] * ts], lat = p[0] * N[0] + p[1] * N[1] + p[2] * N[2], [tq, rq] = ring(p, L);
-        const band = .75 + .25 * sin(lat * 14 + sin(lat * 31) * .6), shd = tq > 0 ? 1 - .8 * dens(rq) : 1;
+        const sp = hypot(p[0] - .62 * cos((V[3] || 0) * 2 * PI), (lat + .38) * 2.4), band = (.75 + .25 * sin(lat * 14 + sin(lat * 31) * .6 + p[0] * .8)) * (sp < .2 ? .5 + 2.2 * sp : 1), shd = tq > 0 ? 1 - .8 * dens(rq) : 1;
         v = (.06 + 1.05 * max(0, p[0] * L[0] + p[1] * L[1] + p[2] * L[2]) * shd) * band;
       }
       if (tr > 0 && dens(rr) > 0 && (ts < 0 || tr < ts) && (tm < 0 || tr < tm)) {
@@ -1051,10 +1055,10 @@ function SPHERES(V) {
     return v;
   };
   const B = [], E = [0, 2.4, -6.5];
-  for (let y = 0; y < 32; y++) {
+  for (let y = 0; y < 40; y++) {
     let row = '';
-    for (let x = 0; x < 80; x++) {
-      const dx = (x + .5 - 40) / 32 * .48, dy = (16 - y - .5) / 16 * .48 - .2, dl = hypot(dx, dy, 1);
+    for (let x = 0; x < 100; x++) {
+      const dx = (x + .5 - 50) / 40 * .48, dy = (20 - y - .5) / 20 * .48 - .2, dl = hypot(dx, dy, 1);
       row += RAMP(trace(E, [dx / dl, dy / dl, 1 / dl], 0));
     }
     B.push(row);
@@ -1071,7 +1075,7 @@ function HALL(V) {
     const beam = max(abs(ax) - .45, abs(y - 4.15) - .25, -z - 3 + 3 * (V[3] || 0));
     return min(y, col, cap, base, beam);
   };
-  return RAY('hall' + V, 80, 32, [(V[1] - .5) * .8, 1.8, -4 + 3 * (V[3] || 0)], [(V[1] - .5) * .8, 2.1, 10 + 3 * (V[3] || 0)], 1.2, sdf, (p, n, d, t) => {
+  return RAY('hall' + V, 100, 40, [(V[1] - .5) * .8, 1.8, -4 + 3 * (V[3] || 0)], [(V[1] - .5) * .8, 2.1, 10 + 3 * (V[3] || 0)], 1.2, sdf, (p, n, d, t) => {
     const sh = SOFT(sdf, p, L, 12), dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * sh;
     const k = p[1] < .01 && n[1] > .9 ? ((p[0] + 9) % 1.5 < .1 || (p[2] + 9) % 1.5 < .15 ? .3 : .6) : 1;
     return (.1 + .85 * dif) * k * Math.exp(-t * .04);
@@ -1083,10 +1087,10 @@ function JULIA(V) {
   const C = (JULIA.c = JULIA.c || {}), key = '' + V;
   if (C[key]) return C[key];
   const an = 2 + V[0] * .9, cr = .7885 * cos(an), ci = .7885 * sin(an), ro = V[1] * PI, z = 1.25 + V[2] * .5, B = [];
-  for (let y = 0; y < 32; y++) {
+  for (let y = 0; y < 40; y++) {
     let row = '';
-    for (let x = 0; x < 80; x++) {
-      const u = (x - 39.5) / 32 / z * 1.6, w = (y - 15.5) / 16 / z * 1.6;
+    for (let x = 0; x < 100; x++) {
+      const u = (x - 49.5) / 40 / z * 1.6, w = (y - 19.5) / 20 / z * 1.6;
       let a = u * cos(ro) - w * sin(ro), b = u * sin(ro) + w * cos(ro), n = 0;
       for (; n < 200 && a * a + b * b < 256; n++) [a, b] = [a * a - b * b + cr, 2 * a * b + ci];
       row += n == 200 ? '$' : RAMP(sqrt(max(0, n + 1 - Math.log2(Math.log2(a * a + b * b) / 2)) / 60));
@@ -1111,24 +1115,27 @@ function SNOWMAN(V) {
   };
   const ground = (x, y, z) => y - .04 * sin(x * 1.3) * sin(z * 1.1 + 1);
   const sdf = (x, y, z) => min(ground(x, y, z), ...parts(x, y, z));
-  return RAY('snow' + V, 80, 32, [0, 2.7, -5.6], [0, 2.1, 0], 1.75, sdf, (p, n, d) => {
+  return RAY('snow' + V, 100, 40, [0, 2.7, -5.6], [0, 2.1, 0], 1.75, sdf, (p, n, d) => {
     const q = parts(...p), g = ground(...p), m = min(...q), id = g < m ? 5 : q.indexOf(m), alb = [1, .12, .05, .6, .3, .5][id];
     const dif = max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) * SOFT(sdf, p, L, 12);
     return (.12 + .85 * dif) * alb + (id == 0 ? .08 : 0);
-  }, (d, x, y) => ((x * 7 + y * 17) % 29 == 0 ? .1 : 0));
+  }, (d, x, y) => { // snow falling past: the pattern drops a full screen per loop, so it repeats seamlessly
+    const q = y - floor((V[3] || 0) * 40), k = (a, m) => ((a % m) + m) % m;
+    return k(x * 7 + q * 17, 29) == 0 ? '*' : k(x * 13 + q * 5, 37) == 0 ? '.' : k(x * 3 + q * 11, 53) == 0 ? .25 : 0;
+  });
 }
 
-// Mega is animated: draw(x, y, t) is asked for 8 frames, t = 0, 1/8 ... 7/8, and the loop is seamless.
-const MEGA_FRAMES = 8;
+// Bonus (id mega) is animated: draw(x, y, t) is asked for 12 frames, t = 0, 1/12 ... 11/12, and the loop is seamless.
+const MEGA_FRAMES = 12;
 const MEGA = [
-  { title: 'Still Life', w: 80, h: 32, lib: [RAMP, RAY, SOFT, STILL], desc: 'ray-marched sphere, spinning torus and box with soft shadows and ambient occlusion', draw: (x, y, W, H, P, V, t) => STILL([V[0], V[1] + t, V[2]])[y][x] },
-  { title: 'Donut Mirror', w: 80, h: 32, lib: [RAMP, RAY, SOFT, MIRROR], desc: 'the donut, grown up: a torus turning over a polished floor that reflects it', draw: (x, y, W, H, P, V, t) => MIRROR([V[0], V[1] + t, V[2]])[y][x] },
-  { title: 'Menger Sponge', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SPONGE], desc: 'a fractal cube with crosses cut through it twice over, turning once round, ray-marched and lit', draw: (x, y, W, H, P, V, t) => SPONGE([V[0] + t * 2 * PI / .4, V[1], V[2]])[y][x] },
-  { title: 'Ringed Giant', w: 80, h: 32, lib: [RAMP, RINGS], desc: 'a gas giant with banded clouds, rings and their shadows, and a moon on its orbit', draw: (x, y, W, H, P, V, t) => RINGS([V[0], V[1], V[2], t])[y][x] },
-  { title: 'Three Spheres', w: 80, h: 32, lib: [RAMP, SPHERES], desc: 'a classic ray tracer: a drifting mirror ball, a swinging light, reflections of reflections', draw: (x, y, W, H, P, V, t) => SPHERES([V[0] + .3 * sin(t * 2 * PI), V[1], V[2] + .1 * cos(t * 2 * PI)])[y][x] },
-  { title: 'Colonnade', w: 80, h: 32, lib: [RAMP, RAY, SOFT, HALL], desc: 'walking between fluted columns into fog, their soft shadows raking the tiles', draw: (x, y, W, H, P, V, t) => HALL([V[0], V[1], V[2], t])[y][x] },
-  { title: 'Julia Bloom', w: 80, h: 32, lib: [RAMP, JULIA], desc: 'a Julia set turning and breathing, 200 iterations of smooth escape-time shading', draw: (x, y, W, H, P, V, t) => JULIA([V[0] + .05 * sin(t * 2 * PI), V[1] + t, V[2]])[y][x] },
-  { title: 'Snowman', w: 80, h: 32, lib: [RAMP, RAY, SOFT, SNOWMAN], desc: 'a ray-marched snowman turning in a swinging light: coal eyes, carrot nose, top hat, soft shadows', draw: (x, y, W, H, P, V, t) => SNOWMAN([V[0] + .12 * sin(t * 2 * PI), V[1] + .25 * cos(t * 2 * PI), V[2]])[y][x] },
+  { title: 'Still Life', w: 100, h: 40, lib: [RAMP, RAY, SOFT, STILL], desc: 'ray-marched sphere, spinning torus and box with soft shadows and ambient occlusion', draw: (x, y, W, H, P, V, t) => STILL([V[0], V[1] + t, V[2]])[y][x] },
+  { title: 'Donut Mirror', w: 100, h: 40, lib: [RAMP, RAY, SOFT, MIRROR], desc: 'the donut, grown up: a torus turning over a polished floor that reflects it', draw: (x, y, W, H, P, V, t) => MIRROR([V[0], V[1] + t, V[2]])[y][x] },
+  { title: 'Menger Sponge', w: 100, h: 40, lib: [RAMP, RAY, SOFT, SPONGE], desc: 'a fractal cube with crosses cut through it twice over, turning once round, ray-marched and lit', draw: (x, y, W, H, P, V, t) => SPONGE([V[0] + t * 2 * PI / .4, V[1], V[2]])[y][x] },
+  { title: 'Ringed Giant', w: 100, h: 40, lib: [RAMP, RINGS], desc: 'a gas giant with banded clouds, rings and their shadows, and a moon on its orbit', draw: (x, y, W, H, P, V, t) => RINGS([V[0], V[1], V[2], t])[y][x] },
+  { title: 'Three Spheres', w: 100, h: 40, lib: [RAMP, SPHERES], desc: 'a classic ray tracer: a drifting mirror ball, a swinging light, reflections of reflections', draw: (x, y, W, H, P, V, t) => SPHERES([V[0] + .3 * sin(t * 2 * PI), V[1], V[2] + .1 * cos(t * 2 * PI)])[y][x] },
+  { title: 'Colonnade', w: 100, h: 40, lib: [RAMP, RAY, SOFT, HALL], desc: 'walking between fluted columns into fog, their soft shadows raking the tiles', draw: (x, y, W, H, P, V, t) => HALL([V[0], V[1], V[2], t])[y][x] },
+  { title: 'Julia Bloom', w: 100, h: 40, lib: [RAMP, JULIA], desc: 'a Julia set turning and breathing, 200 iterations of smooth escape-time shading', draw: (x, y, W, H, P, V, t) => JULIA([V[0] + .05 * sin(t * 2 * PI), V[1] + t, V[2]])[y][x] },
+  { title: 'Snowman', w: 100, h: 40, lib: [RAMP, RAY, SOFT, SNOWMAN], desc: 'a ray-marched snowman in falling snow and a swinging light: coal eyes, carrot nose, top hat, soft shadows', draw: (x, y, W, H, P, V, t) => SNOWMAN([V[0] + .12 * sin(t * 2 * PI), V[1] + .25 * cos(t * 2 * PI), V[2], t])[y][x] },
 ].map((m) => ({ ...m, frames: MEGA_FRAMES }));
 
 

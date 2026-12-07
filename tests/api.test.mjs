@@ -124,9 +124,9 @@ test('streaks: same-day plays build a streak, old puzzles do not, leaders + week
 });
 
 test('mega results carry every frame and are scored over all of them', async () => {
-  const { renderFrames } = await import('../public/js/engine.js');
+  const { renderFrames, FRAMES } = await import('../public/js/engine.js');
   const pz = getPuzzle('daily-2026-12-05-4'), F = renderFrames(pz);
-  assert.equal(F.length, 8);
+  assert.equal(F.length, FRAMES);
   let r = await call('POST', '/api/result', { puzzle: pz.id, player: P('d'), output: F[0], runs: 1 });
   assert.equal(r.status, 400, 'one frame is not enough for an animated puzzle');
   r = await call('POST', '/api/result', { puzzle: pz.id, player: P('d'), output: F, runs: 1, code: 'x' });
