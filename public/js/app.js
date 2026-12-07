@@ -420,15 +420,17 @@ function fitTree(box) {
 /* ---------- hero side panel: icon tiles, news log, community pulse ---------- */
 const TILES = [
   { key: 'gallery', label: 'gallery', art: '▚▞▚', href: '#/gallery' },
-  { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
-  { key: 'learn', label: 'learn β', art: '{ }', href: '#/learn' },
   { key: 'zen', label: 'zen', art: '~≈~', href: '#/zen' },
+  { key: 'campaign', label: 'campaign', art: '>>>', href: '#/campaign', soon: '16/12' },
+  { key: 'learn', label: 'learn', art: '{ }', href: '#/learn', locked: true },
+  { key: 'versus', label: 'versus', art: '<×>', href: '#/versus' },
+  { key: 'stats', label: 'stats', art: '▁▃▇', href: '#/stats' },
   { key: 'help', label: 'help', art: ' ? ', action: () => openHelp() },
   { key: 'share', label: 'share', art: '<·>', action: () => doShare(`Codel: the daily ASCII code puzzle. ${location.origin}${location.pathname}`) },
 ];
 function tilesEl() {
   return h('nav', { class: 'tiles', 'aria-label': 'More' }, ...TILES.map((t) => {
-    const inner = [h('pre', { class: 'tart', 'aria-hidden': 'true', text: `┌───┐\n│${t.art}│\n└───┘` }), h('span', { class: 'tlab', text: t.locked ? `${t.label}·lock` : t.label })];
+    const inner = [h('pre', { class: 'tart', 'aria-hidden': 'true', text: `┌───┐\n│${t.art}│\n└───┘` }), h('span', { class: 'tlab', text: t.locked ? `${t.label}·lock` : t.soon ? `${t.label}·${t.soon}` : t.label })];
     return t.href
       ? h('a', { class: `tile ${t.locked ? 'locked' : ''}`, href: t.href, title: t.locked ? `${t.label} (locked while we build it)` : t.label }, ...inner)
       : h('button', { class: 'tile', type: 'button', onclick: t.action, title: t.label }, ...inner);
@@ -448,7 +450,7 @@ function pulseEl(puzzleId) {
       const parts = [];
       if (s && !s.error) parts.push(`${s.players} played today`);
       const a = g && !g.error && g.items && g.items[0];
-      el.querySelector('.ptxt').replaceChildren(document.createTextNode(`community: ${parts.join(' · ')}${parts.length && a ? ' · ' : ''}`), a ? h('a', { href: `#/art/${a.id}`, text: `new: "${a.title}" by ${a.nick}` }) : (parts.length ? '' : 'be the first to publish'));
+      el.querySelector('.ptxt').replaceChildren(document.createTextNode(`community: ${parts.join(' · ')}${parts.length && a ? ' · ' : ''}`), a ? h('a', { href: `#/art/${a.id}`, text: `new: "${a.title}" by ${byName(a)}` }) : (parts.length ? '' : 'be the first to publish'));
     });
   }
   return el;
@@ -528,17 +530,54 @@ function learnView() {
   ], { cls: 'solid', right: 'locked · beta' })));
 }
 
-/** Season 1 is paused: show it locked (the owner can preview on localhost with ?campaign). */
+/** Season 1 is on its way: a release countdown, and the level list as scrambled, locked text (nothing final leaks). */
+const CAMPAIGN_RELEASE = '2026-12-16';
+const GLITCH = '!@#$%&*<>/\\|=+?~^0123456789ABCDEFXZ░▒▓';
+function glitchText(n, seed) {
+  let s = '', v = seed * 7919 + 13;
+  for (let i = 0; i < n; i++) { v = (v * 1103515245 + 12345) & 0x7fffffff; s += GLITCH[v % GLITCH.length]; }
+  return s;
+}
 function campaignLocked() {
-  setTheme(false, true); setNav('campaign', 'campaign'); setStatus('campaign · coming soon');
-  main.replaceChildren(h('div', { class: 'page center learn' }, win('CAMPAIGN.SH', [
-    h('pre', { class: 'acc3 lockart', text: LOCK_ART, 'aria-hidden': 'true' }),
-    h('p', { class: 'acc', text: '> season 1 is locked' }),
-    h('p', {}, h('b', { text: '100 levels' }), ', 10 chapters, a boss every 10. real coding puzzles, from your first line to a first-person raycaster at level 100.'),
-    h('pre', { class: 'ref', text: ['boot', 'modulo', 'geometry', 'numbers', 'data', 'text', 'recursion', 'automata', 'search', 'masters'].map((n, i) => `${String(i * 10 + 1).padStart(3, '0')}  ${n.padEnd(10)} ░░░░░░░░░░ locked`).join('\n') }),
-    h('p', { class: 'muted', text: 'it opens after launch. the news log will say when.' }),
-    h('div', { class: 'row' }, btn('try learn beta', null, { href: '#/learn', primary: true }), btn('play today', null, { href: '#/' })),
-  ], { cls: 'solid', right: 'locked' })));
+  setTheme(false, true); setNav('campaign', 'campaign');
+  const rel = new Date(`${CAMPAIGN_RELEASE}T00:00:00`);
+  const clock = h('pre', { class: 'countdown camp-cd', 'aria-live': 'off' });
+  const left = h('p', { class: 'acc2 small' });
+  const tick = () => {
+    const s = Math.max(0, Math.floor((rel - Date.now()) / 1000)), d = Math.floor(s / 86400);
+    const t = `${String(d).padStart(2, '0')}:${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    clock.textContent = bigText(t);
+    clock.setAttribute('aria-label', s ? `${d} days, ${Math.floor(s / 3600) % 24} hours, ${Math.floor(s / 60) % 60} minutes until season 1` : 'season 1 is unlocking');
+    left.textContent = s ? 'days : hours : mins : secs' : 'season 1 is unlocking: watch the news log';
+    setStatus(s ? `campaign · season 1 in ${d}d ${Math.floor(s / 3600) % 24}h` : 'campaign · unlocking');
+  };
+  tick();
+  // ten chapters, ten levels each: names and numbers scrambled, re-scrambling a few cells at a time
+  const lines = Array.from({ length: 10 }, (_, i) => ({ el: h('div', { class: 'gl-row' }), seed: i + 1, len: 8 + (i * 3) % 5 }));
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let frameN = 0;
+  const paint = () => {
+    frameN++;
+    lines.forEach((L, i) => {
+      const k = reduce ? L.seed : L.seed + (Math.random() < .35 ? frameN : 0);
+      L.el.replaceChildren(
+        h('span', { class: 'cm-n', text: `${glitchText(3, k + 50)} ` }),
+        h('span', { class: 'gl-name', text: glitchText(L.len, k).padEnd(13) }),
+        h('span', { class: 'cm-lock', text: '░'.repeat(10) }),
+        h('span', { class: 'muted', text: ' locked' }));
+    });
+  };
+  paint();
+  const iv = setInterval(() => { tick(); if (!reduce) paint(); }, reduce ? 1000 : 140); onCleanup(() => clearInterval(iv));
+  const list = h('div', { class: 'glitch', 'aria-label': 'Season 1 chapters: locked until release' }, ...lines.map((L) => L.el));
+  main.replaceChildren(h('div', { class: 'page center learn camp-lock' }, win('CAMPAIGN.SH', [
+    h('p', { class: 'acc', text: '> season 1 unlocks in' }),
+    clock, left,
+    h('p', {}, h('b', { text: '16 december 2026' }), '. a campaign of real coding puzzles: chapters, bosses and gear to earn.'),
+    list,
+    h('p', { class: 'muted small', text: 'levels are still encrypted. the news log will say when they decode.' }),
+    h('div', { class: 'row center' }, btn('play today', null, { href: '#/', primary: true }), btn('versus', null, { href: '#/versus' }), btn('studio', null, { href: '#/studio' })),
+  ], { cls: 'solid', right: `release ${CAMPAIGN_RELEASE}` })));
 }
 
 function adventHome() {
@@ -1205,16 +1244,18 @@ function artCard(a) {
     if (r && !r.error) { store.likes[a.id] = 1; save(); likeB.querySelector('.bl').textContent = `♥ ${r.likes}`; likeB.classList.add('liked'); }
   }, { cls: `small ${liked ? 'liked' : ''}` });
   const tag = a.featured ? h('span', { class: 'feat', text: '★ featured' }) : likeB;
-  const card = win(a.title, [box, h('div', { class: 'meta' }, h('span', { class: 'muted', text: `by ${a.nick}` }), h('span', { class: 'acts' }, tag, btn(a.featured ? '▶ run' : 'view', null, { href: `#/art/${a.id}`, cls: 'small' })))], { cls: 'art', right: `${a.w}x${a.h}` });
+  const card = win(a.title, [box, h('div', { class: 'meta' }, h('span', { class: 'muted', text: `by ${byName(a)}` }), h('span', { class: 'acts' }, tag, btn(a.featured ? '▶ run' : 'view', null, { href: `#/art/${a.id}`, cls: 'small' })))], { cls: 'art', right: `${a.w}x${a.h}` });
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target' }), a.w, a.h, { max: 9, min: 2 }));
   // one click anywhere on the card opens it (and it starts running)
-  card.classList.add('clickable'); card.tabIndex = 0; card.setAttribute('role', 'link'); card.setAttribute('aria-label', `${a.title} by ${a.nick}`);
+  card.classList.add('clickable'); card.tabIndex = 0; card.setAttribute('role', 'link'); card.setAttribute('aria-label', `${a.title} by ${byName(a)}`);
   const go = (e) => { if (e.target.closest('button, a')) return; location.hash = `#/art/${a.id}`; };
   card.addEventListener('click', go);
   card.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });
   galleryOrder.includes(a.id) || galleryOrder.push(a.id);
   return card;
 }
+/** Pieces made by the team with code (or by a tester) are credited to Claude, which wrote them. */
+const byName = (a) => (/^(codel|tester)$/i.test(a.nick || '') ? `${a.nick} (Claude)` : a.nick);
 /** The order pieces were shown in, so the art page can step to the previous / next one. */
 let galleryOrder = FEATURED.map((f) => f.id);
 async function galleryView(sort = 'new') {
@@ -1228,7 +1269,7 @@ async function galleryView(sort = 'new') {
   const w = win('GALLERY', list, { cls: 'scroll', right: 'click a piece to play it' });
   w.style.flex = '1';
   main.replaceChildren(h('div', { class: 'page' }, tabs, w));
-  const feat = [h('div', { class: 'ghd', text: '# featured · launch examples by the codel team · press run to play' }), ...FEATURED.map(artCard)];
+  const feat = [h('div', { class: 'ghd', text: '# featured · launch examples coded by the codel team (Claude) · press run to play' }), ...FEATURED.map(artCard)];
   const note = (t) => h('div', { class: 'ghd muted', text: t });
   if (sort === 'week') {
     const ch = await api('challenge');
@@ -1250,7 +1291,7 @@ async function artView(id) {
   main.replaceChildren(h('p', { class: 'loading', text: 'loading' }));
   const a = id.startsWith('f-') ? featuredById(id) : await api(`gallery/${id}`);
   if (!a || a.error) return notFound();
-  setStatus(`${a.title} by ${a.nick}`);
+  setStatus(`${a.title} by ${byName(a)}`);
   const box = h('div'); box.style.height = '100%';
   const likeB = btn(`♥ ${a.likes}`, async () => {
     const r = await api(`gallery/${a.id}/like`, { player: store.player });
@@ -1281,7 +1322,7 @@ async function artView(id) {
   const keys = (e) => { if (e.target.closest?.('input, textarea, iframe') || $('dialog[open]')) return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); };
   addEventListener('keydown', keys); onCleanup(() => removeEventListener('keydown', keys));
   main.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'row' }, btn('gallery', null, { href: '#/gallery' }), at >= 0 ? prevB : '', at >= 0 ? nextB : '', runB, ...(a.featured ? [] : [likeB]), remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${a.nick}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
+    h('div', { class: 'row' }, btn('gallery', null, { href: '#/gallery' }), at >= 0 ? prevB : '', at >= 0 ? nextB : '', runB, ...(a.featured ? [] : [likeB]), remix, ...(a.featured ? [] : [rep]), h('span', { class: 'muted small', text: `by ${byName(a)}${a.featured ? ' · featured' : ` · ${new Date(a.created).toLocaleDateString()}`}` })),
     w, out,
     h('details', { class: 'peek' }, h('summary', { text: 'view code' }), h('pre', { text: a.code }))));
   requestAnimationFrame(() => fitInto(box, gridEl(a.output, { cls: 'target', tint: true }), a.w, a.h));

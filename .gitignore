@@ -6,3 +6,4 @@ node_modules/
 marketing/video/frames/
 .DS_Store
 review/
+.claude/
