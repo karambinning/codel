@@ -2,7 +2,7 @@
 // Everything is worked out from the player's saved progress, so nothing can be counted twice:
 // balance = bits earned from play and badges - prices of what they own.
 
-import { CAMPAIGN, LESSONS, campaignId, lessonId, ADVENT } from './puzzles.js?v=20261207b';
+import { CAMPAIGN, LESSONS, campaignId, lessonId, ADVENT } from './puzzles.js?v=20261207c';
 
 export const BIT = '¤';
 export const WELCOME = 100;
@@ -10,8 +10,12 @@ export const WELCOME = 100;
 /* ---------- the catalogue ---------- */
 // type: avatar | acolor | ncolor | frame | title | theme | song | zen.  price 0 = everyone has it.
 // unlock: earned by a badge instead of bought.  rarity comes from price.
-export const RARITY = [[0, 'free'], [1, 'common'], [100, 'rare'], [200, 'epic'], [400, 'legendary']];
-export const rarityOf = (it) => RARITY.filter(([p]) => (it.price || 0) >= p).pop()[1];
+// Progress never needs the shop: everything under FREE_BELOW is simply yours (the starter kit).
+// The shop only sells rare things, plus exclusive drops that are on sale for one day and never come back.
+export const FREE_BELOW = 100;
+export const RARITY = [[0, 'free'], [FREE_BELOW, 'rare'], [200, 'epic'], [400, 'legendary']];
+export const isStarter = (it) => !!it && !it.unlock && !it.drop && (it.price || 0) < FREE_BELOW;
+export const rarityOf = (it) => (it.drop ? 'exclusive' : RARITY.filter(([p]) => (it.price || 0) >= p).pop()[1]);
 
 const AVATARS = [
   ['smile', '(^_^)', 0], ['robot', '[o_o]', 40], ['fish', '<°)))><', 50], ['bird', '<(°v°)>', 60], ['bear', 'ʕ•ᴥ•ʔ', 80],
@@ -72,7 +76,36 @@ const ZEN = [
   ['love', 120, { mode: 'code', expr: 'pow(u*u + v*v - .3, 3) - u*u*v*v*v*1.2 < 0 ? .7 + .3*sin(t*4) : .15*sin(d*20-t*2)+.15', c1: '#ff4a6a', c2: '#ff9ab0', bg: '#0a0205', chars: '.·:♡♥' }],
 ].map(([name, price, look]) => ({ id: `zn-${name.replace(/ /g, '-')}`, type: 'zen', name, price, look }));
 
-export const ITEMS = [...AVATARS, ...ACOLORS, ...NCOLORS, ...FRAMES, ...TITLES, ...THEMES, ...SONGS, ...ZEN];
+// EXCLUSIVE DROPS: one a day through advent, then on special days. On sale for that one day only, never again.
+// The date is printed on the item forever ("OG · 12 dec 2026"): owning one says you were here.
+const DROP_LIST = [
+  ['2026-12-07', 'avatar', 'snowflake', 300, { glyph: '❄(•‿•)❄' }],
+  ['2026-12-08', 'frame', 'candy stripe', 280, { chars: '╭~╮¦╰~╯¦' }],
+  ['2026-12-09', 'title', 'snow day coder', 260],
+  ['2026-12-10', 'ncolor', 'frostbite', 300, { hex: '#bfefff' }],
+  ['2026-12-11', 'avatar', 'gingerbread', 320, { glyph: '{•ᴗ•}' }],
+  ['2026-12-12', 'zen', 'blizzard', 350, { look: { mode: 'rain', c1: '#e6f6ff', c2: '#7fb8ff', bg: '#02060c', chars: '.·*+' } }],
+  ['2026-12-13', 'theme', 'evergreen', 300, { hex: '#2fbf6a' }],
+  ['2026-12-14', 'frame', 'tinsel', 380, { chars: '✶~✶¦✶~✶¦' }],
+  ['2026-12-15', 'title', 'midwinter hacker', 300],
+  ['2026-12-16', 'avatar', 'reindeer', 400, { glyph: 'Ψ(•ᴥ•)Ψ' }],
+  ['2026-12-17', 'acolor', 'holly red', 260, { hex: '#ff3049' }],
+  ['2026-12-18', 'zen', 'borealis', 380, { look: { mode: 'waves', c1: '#3ef08a', c2: '#b07bff', bg: '#01040a', chars: '.-~=≈≡' } }],
+  ['2026-12-19', 'title', 'sleigh pilot', 320],
+  ['2026-12-20', 'frame', 'icicles', 360, { chars: '╦╦╦║╩╩╩║' }],
+  ['2026-12-21', 'avatar', 'elf', 340, { glyph: '⌂(•◡•)⌂' }],
+  ['2026-12-22', 'theme', 'cranberry', 320, { hex: '#d0213a' }],
+  ['2026-12-23', 'ncolor', 'starlight', 380, { hex: '#fff3b0', css: 'pgold' }],
+  ['2026-12-24', 'avatar', 'night before', 450, { glyph: '☾(ᵔᴥᵔ)*' }],
+  ['2026-12-25', 'title', 'codel og 2026', 600],
+  ['2026-12-31', 'avatar', 'countdown', 400, { glyph: '\\(★ω★)/' }],
+  ['2027-01-01', 'title', 'first coder of 2027', 400],
+];
+const DROPS = DROP_LIST.map(([date, type, name, price, extra]) => ({ id: `dr-${date}`, type, name, price, drop: date, ...(extra || {}) }));
+export const dropFor = (ymd) => DROPS.find((d) => d.drop === ymd) || null;
+export const nextDrop = (ymd) => DROPS.find((d) => d.drop > ymd) || null;
+
+export const ITEMS = [...AVATARS, ...ACOLORS, ...NCOLORS, ...FRAMES, ...TITLES, ...THEMES, ...SONGS, ...ZEN, ...DROPS];
 export const item = (id) => ITEMS.find((i) => i.id === id);
 export const TYPE_NAMES = { avatar: 'avatars', acolor: 'avatar colours', frame: 'frames', ncolor: 'name colours', title: 'titles', theme: 'themes', song: 'music', zen: 'zen looks' };
 export const TYPE_ONE = { avatar: 'avatar', acolor: 'avatar colour', frame: 'frame', ncolor: 'name colour', title: 'title', theme: 'theme', song: 'song', zen: 'zen look' };
@@ -152,7 +185,8 @@ export function wallet(store, badges) {
   const fromBadges = badges.size * BADGE_BITS;
   for (const f of Object.values(store.vs || {})) play += 15 * (f.me || 0);
   const earned = WELCOME + play + fromBadges;
-  const spent = Object.entries(store.owned || {}).reduce((s, [id, paid]) => s + (typeof paid === 'number' ? paid : item(id)?.price || 0), 0);
+  // starter-kit items are free now: anything bought before that is refunded
+  const spent = Object.entries(store.owned || {}).reduce((s, [id, paid]) => (isStarter(item(id)) ? s : s + (typeof paid === 'number' ? paid : item(id)?.price || 0)), 0);
   return { earned, spent, balance: earned - spent, play, fromBadges };
 }
 
@@ -161,30 +195,75 @@ export function owns(store, badges, id) {
   const it = item(id);
   if (!it) return false;
   if (it.unlock) return badges.has(it.unlock);
-  return it.price === 0 || !!(store.owned && store.owned[id]);
+  return isStarter(it) || !!(store.owned && store.owned[id]);
 }
 
-/* ---------- the daily shop: a featured item + 8 daily, a fresh mix every day ---------- */
+/* ---------- the daily shop ----------
+   What makes a shop worth opening every day (see review/shop-research.md):
+   - a fresh mix daily, and nothing that was on sale yesterday comes straight back
+   - two featured pieces (one legendary, one epic) and ten rare-or-better daily pieces
+   - one EXCLUSIVE DROP on special days: on sale that day only, never again, dated forever
+   - a single sale item, and "last seen" / "first time" labels so returning stock feels like an event */
 function rng(seed) { // mulberry32 on a mixed seed: neighbouring days look nothing alike
   let a = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b); a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); a ^= a >>> 16;
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-export function shopFor(ymd) {
-  const day = Math.floor(Date.parse(`${ymd}T00:00:00Z`) / 864e5);
+const dayNum = (ymd) => Math.floor(Date.parse(`${ymd}T00:00:00Z`) / 864e5);
+const ymdOf = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+export const DAILY_N = 10;
+function rawShop(day, avoid = new Set()) {
   const r = rng(day);
-  const pool = ITEMS.filter((i) => i.price > 0 && !i.unlock);
+  const pool = ITEMS.filter((i) => i.price >= FREE_BELOW && !i.unlock && !i.drop);
+  const fresh = pool.filter((i) => !avoid.has(i.id));
   const take = (list) => list.splice(Math.floor(r() * list.length), 1)[0];
-  // featured: an epic or legendary piece
-  const big = pool.filter((i) => i.price >= 200);
-  const featured = take(big);
-  const rest = pool.filter((i) => i !== featured);
+  const legend = fresh.filter((i) => i.price >= 400), epic = fresh.filter((i) => i.price >= 200 && i.price < 400);
+  const featured = [take(legend.length ? legend : pool.filter((i) => i.price >= 400)), take(epic.length ? epic : pool.filter((i) => i.price >= 200 && i.price < 400))];
+  const rest = fresh.filter((i) => !featured.includes(i));
   const byType = {};
   for (const i of rest) (byType[i.type] ||= []).push(i);
   const types = Object.keys(byType).sort(() => r() - 0.5);
-  const daily = types.slice(0, 8).map((t) => take(byType[t]));
+  const daily = types.map((t) => take(byType[t]));
   const left = Object.values(byType).flat();
-  while (daily.length < 8 && left.length) daily.push(take(left));
-  const sale = daily[Math.floor(r() * daily.length)].id;
+  while (daily.length < DAILY_N && left.length) daily.push(take(left));
+  daily.length = Math.min(daily.length, DAILY_N);
+  return { featured, daily, sale: daily[Math.floor(r() * daily.length)].id };
+}
+// Each day avoids what was really on sale the day before, so days chain from SHOP_EPOCH (memoised, built forwards).
+const SHOP_EPOCH = dayNum('2026-11-01');
+const rawMemo = new Map();
+function chainShop(day) {
+  if (day <= SHOP_EPOCH) return rawShop(day);
+  if (rawMemo.has(day)) return rawMemo.get(day);
+  let d = day - 1;
+  while (d > SHOP_EPOCH && !rawMemo.has(d)) d--;
+  let prev = d <= SHOP_EPOCH ? rawShop(d) : rawMemo.get(d);
+  for (d += 1; d <= day; d++) {
+    prev = rawShop(d, new Set([...prev.featured, ...prev.daily].map((i) => i.id)));
+    rawMemo.set(d, prev);
+  }
+  return prev;
+}
+const shopMemo = new Map();
+export function shopFor(ymd) {
+  if (shopMemo.has(ymd)) return shopMemo.get(ymd);
+  const raw = chainShop(dayNum(ymd));
   const price = (i, cut) => ({ ...i, sale: !!cut, cost: cut ? Math.round(i.price * (1 - cut)) : i.price, rarity: rarityOf(i) });
-  return { featured: price(featured, 0), daily: daily.map((i) => price(i, i.id === sale ? 0.4 : 0)) };
+  const drop = dropFor(ymd);
+  const out = { featured: price(raw.featured[0], 0), featured2: price(raw.featured[1], 0), daily: raw.daily.map((i) => price(i, i.id === raw.sale ? 0.4 : 0)), drop: drop ? price(drop, 0) : null };
+  out.all = [out.featured, out.featured2, ...out.daily, ...(out.drop ? [out.drop] : [])];
+  shopMemo.set(ymd, out);
+  if (shopMemo.size > 400) shopMemo.delete(shopMemo.keys().next().value);
+  return out;
+}
+/** The last day before `ymd` (back to `since`) an item was in the shop, or null. */
+export function lastSeen(id, ymd, since = '2026-12-07') {
+  for (let d = dayNum(ymd) - 1; d >= dayNum(since); d--) if (shopFor(ymdOf(d)).all.some((i) => i.id === id)) return ymdOf(d);
+  return null;
+}
+/** The next day after `ymd` (within 120 days) an item is in the shop, or null. Drops never come back. */
+export function nextSeen(id, ymd) {
+  const it = item(id);
+  if (it && it.drop) return it.drop > ymd ? it.drop : null;
+  for (let d = dayNum(ymd) + 1; d <= dayNum(ymd) + 120; d++) if (shopFor(ymdOf(d)).all.some((i) => i.id === id)) return ymdOf(d);
+  return null;
 }

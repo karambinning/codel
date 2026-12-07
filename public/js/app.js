@@ -1,13 +1,14 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207b';
-import { startPlasma, compileFormula } from './bg.js?v=20261207b';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207b';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207b';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf } from './meta.js?v=20261207b';
-import { NEWS } from './news.js?v=20261207b';
-import { FEATURED, featuredById } from './featured.js?v=20261207b';
-import { music } from './music.js?v=20261207b';
-import { weekKey, themeFor } from './weekly.js?v=20261207b';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207c';
+import { startPlasma, compileFormula } from './bg.js?v=20261207c';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207c';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207c';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW } from './meta.js?v=20261207c';
+import { NEWS } from './news.js?v=20261207c';
+import { FEATURED, featuredById } from './featured.js?v=20261207c';
+import { music } from './music.js?v=20261207c';
+import { weekKey, themeFor } from './weekly.js?v=20261207c';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207c';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -1136,22 +1137,78 @@ function draw(x, y) {
 }
 `,
 };
-const API_DOC = `// everything is optional. write plain JavaScript.
-setup()              runs once
-frame(t, dt)         runs every frame (t, dt in seconds)
-draw(x, y, t)        return a char (or [char, colour]) per cell
-keydown(k) keyup(k)  keyboard  · key('up') keys mouse.x/y/down
-click(x, y) move(x, y)   mouse / touch, in cells
 
-size(w, h)           grid size (max 160 x 90)  W H
-put(x, y, c, col)    text(x, y, "hi", col)   get(x, y)
-fill(c) clear() cls() line() rect() box() circle()
-color(c) background(c) hsl(h, s, l) rgb(r, g, b)
-ctx                  a 2D canvas (PW x PH pixels) under the grid
-beep(freq, ms)       sound   · log(...) prints below
-rand(a, b) rnd(n) pick(arr) noise(x, y)  + all of Math
-
-sandbox: no network, no storage, no cookies. hung scripts are stopped.`;
+/* ---------- the CODE BOOK: every function and control, recipes and snippets (content in codebook.js) ---------- */
+/** Keep the last 10 versions of studio code that a recipe or example replaced. A new key: store.studio is untouched. */
+function backupStudio(code) {
+  if (!code || !code.trim() || Object.values(EXAMPLES).includes(code) || RECIPES.some((r) => r.code === code)) return false;
+  const list = (store.studioBackups ||= []);
+  if (list[0] && list[0].code === code) return false;
+  list.unshift({ t: Date.now(), code: code.slice(0, STUDIO_MAX_CODE) }); list.length = Math.min(list.length, 10); save();
+  return true;
+}
+let cbState = { tab: 'functions', q: '' };
+function codeBook(ed, run) {
+  const body = h('div', { class: 'cbook' });
+  const search = h('input', { class: 'zin', placeholder: 'search: jump, colour, sound, snow…', 'aria-label': 'Search the code book', value: cbState.q, spellcheck: 'false' });
+  const tabs = h('div', { class: 'vstabs', role: 'tablist' });
+  const close = () => $('#resDlg').close();
+  const fnsIn = (code) => new Set([...code.matchAll(/function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  const insert = (code) => {
+    const clash = [...fnsIn(code)].filter((f) => fnsIn(ed.ta.value).has(f));
+    const ta = ed.ta, a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+    const pre = a > 0 && ta.value[a - 1] !== '\n' ? '\n' : '';
+    ta.setRangeText(pre + code, a, b, 'end'); ta.dispatchEvent(new Event('input')); close(); ta.focus();
+    toast(clash.length ? `inserted. your code already had ${clash.map((f) => f + '()').join(', ')}: merge the two, or use "try it alone"` : 'inserted at your cursor: press RUN');
+  };
+  const load = (code, what) => {
+    const saved = backupStudio(ed.ta.value);
+    ed.set(code); ed.ta.dispatchEvent(new Event('input')); close(); run();
+    toast(saved ? `${what} loaded. your old code is safe: code book > my code` : `${what} loaded`);
+  };
+  const copy = async (code) => { try { await navigator.clipboard.writeText(code); toast('copied'); } catch (e) { toast('select the code and copy it'); } };
+  const codeBox = (code, acts) => h('div', { class: 'cbex' }, h('pre', { class: 'ref', text: code }), h('div', { class: 'row' }, ...acts));
+  const match = (...t) => !cbState.q || t.join(' ').toLowerCase().includes(cbState.q.toLowerCase());
+  function draw() {
+    tabs.replaceChildren(...[['functions', 'functions + controls'], ['recipes', 'recipes'], ['snippets', 'snippets'], ['mine', 'my code']].map(([k, l]) => {
+      const b = btn(l, () => { cbState.tab = k; draw(); }); b.classList.toggle('on', cbState.tab === k); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(cbState.tab === k)); return b;
+    }));
+    const out = [];
+    if (cbState.tab === 'functions') {
+      for (const sec of BOOK) {
+        const items = sec.items.filter((it) => match(sec.name, it.sig, it.what, it.ex || ''));
+        if (!items.length) continue;
+        out.push(h('h3', { class: 'cbsec', text: `# ${sec.name}` }), h('p', { class: 'muted small', text: sec.blurb }));
+        for (const it of items) out.push(h('div', { class: 'cbitem' }, h('div', { class: 'acc', text: it.sig }), h('div', { class: 'small', text: it.what }),
+          it.ex ? codeBox(it.ex, [btn('insert', () => insert(it.ex + '\n'), { cls: 'small' }), btn('copy', () => copy(it.ex), { cls: 'small' })]) : ''));
+      }
+    } else if (cbState.tab === 'recipes') {
+      out.push(h('p', { class: 'small', text: 'whole programs. load one, press RUN, then change the numbers and see what happens. your current code is saved first.' }));
+      for (const r of RECIPES.filter((r) => match(r.name, r.what, r.level))) out.push(h('div', { class: 'cbitem' },
+        h('div', {}, h('b', { class: 'acc', text: r.name }), h('span', { class: `muted small lvl-${r.level}`, text: `  · ${r.level}` })), h('div', { class: 'small', text: r.what }),
+        h('details', {}, h('summary', { class: 'small', text: 'see the code' }), h('pre', { class: 'ref', text: r.code })),
+        h('div', { class: 'row' }, btn('load + run', () => load(r.code, r.name), { primary: true, cls: 'small' }), btn('copy', () => copy(r.code), { cls: 'small' }))));
+    } else if (cbState.tab === 'snippets') {
+      out.push(h('p', { class: 'small', text: 'pieces that drop into your own code at the cursor. each one also works on its own: "try it alone".' }));
+      for (const sn of SNIPPETS.filter((sn) => match(sn.name, sn.tags, sn.code))) out.push(h('div', { class: 'cbitem' }, h('b', { class: 'acc', text: sn.name }), h('span', { class: 'muted small', text: `  ${sn.tags}` }),
+        codeBox(sn.code, [btn('insert', () => insert(sn.code), { cls: 'small' }), btn('try it alone', () => load(sn.code, sn.name), { cls: 'small' }), btn('copy', () => copy(sn.code), { cls: 'small' })])));
+    } else {
+      const list = store.studioBackups || [];
+      out.push(h('p', { class: 'small', text: 'when a recipe or example replaces your code, the old version is kept here (the last 10).' }));
+      if (!list.length) out.push(h('p', { class: 'muted', text: 'nothing here yet: your code has never been replaced.' }));
+      list.forEach((b, i) => out.push(h('div', { class: 'cbitem' }, h('div', { class: 'acc', text: `${new Date(b.t).toLocaleString()} · ${b.code.split('\n').length} lines` }),
+        h('pre', { class: 'ref', text: b.code.split('\n').slice(0, 6).join('\n') + (b.code.split('\n').length > 6 ? '\n…' : '') }),
+        h('div', { class: 'row' }, btn('restore', () => { const code = b.code; store.studioBackups.splice(i, 1); load(code, 'your code'); }, { primary: true, cls: 'small' }), btn('copy', () => copy(b.code), { cls: 'small' })))));
+    }
+    if (!out.length) out.push(h('p', { class: 'muted', text: 'nothing matches. try another word.' }));
+    body.replaceChildren(...out);
+  }
+  search.addEventListener('input', () => { cbState.q = search.value.trim(); draw(); });
+  draw();
+  $('#resBody').replaceChildren(win('CODE BOOK', [h('p', { class: 'small', text: 'everything the studio can do, like a controls screen. insert puts code at your cursor; nothing here can break your game.' }),
+    h('div', { class: 'zrow' }, search), tabs, body, h('div', { class: 'row' }, btn('close', close, { primary: true }))], { cls: 'solid', right: 'esc to close' }));
+  $('#resDlg').showModal(); search.focus();
+}
 
 function studioView() {
   const festive = seasonal();
@@ -1171,7 +1228,7 @@ function studioView() {
   const sizeSel = h('select', { 'aria-label': 'Default grid size', onchange: () => { st.size = +sizeSel.value; size = SIZES[st.size].slice(); save(); run(); } },
     ...SIZES.map(([w, hh], i) => h('option', { value: i, text: `${w} x ${hh}` })));
   sizeSel.value = st.size;
-  const exSel = h('select', { 'aria-label': 'Load an example', onchange: () => { if (!exSel.value) return; ed.set(EXAMPLES[exSel.value]); st.code = ed.ta.value; save(); exSel.value = ''; run(); } },
+  const exSel = h('select', { 'aria-label': 'Load an example', onchange: () => { if (!exSel.value) return; backupStudio(ed.ta.value); ed.set(EXAMPLES[exSel.value]); st.code = ed.ta.value; save(); exSel.value = ''; run(); } },
     h('option', { value: '', text: 'examples…' }), ...Object.keys(EXAMPLES).map((k) => h('option', { value: k, text: k })));
   const ed = codeEditor(st.code, { onRun: () => run(), onChange: (v) => { st.code = v; save(); } });
   ed.ta.setAttribute('maxlength', STUDIO_MAX_CODE);
@@ -1182,7 +1239,7 @@ function studioView() {
   const pubBtn = btn('PUBLISH', () => publish(), { title: 'Share to the community gallery' });
   const runBtn = btn('RUN', () => run(), { primary: true, title: 'Run (Ctrl/Cmd + Enter)' });
   const stopBtn = btn('stop', () => live.stop());
-  const apiBtn = btn('api', () => showApi());
+  const apiBtn = btn('code book', () => codeBook(ed, run), { primary: false, title: 'Every function and control, with examples, recipes and snippets you can insert', cls: 'cbbtn' });
   const edWin = win('STUDIO.JS', [ed.box, ed.syms, h('div', { class: 'actions' }, runBtn, stopBtn, exSel, sizeSel, apiBtn)], { cls: 'flex', right: 'games · animation · anything' });
   const [wTheme] = themeFor(weekKey(today()));
   const enter = h('input', { type: 'checkbox', class: 'vh', 'aria-label': `Enter this week's challenge: ${wTheme}` });
@@ -1214,10 +1271,6 @@ function studioView() {
     log('$ run studio.js', 'you');
     live.run(ed.ta.value, size[0], size[1]);
     setTimeout(() => live.focus(), 50);
-  }
-  function showApi() {
-    $('#resBody').replaceChildren(win('STUDIO API', [h('pre', { class: 'ref', text: API_DOC }), h('div', { class: 'row' }, btn('close', () => $('#resDlg').close(), { primary: true }))], { cls: 'solid' }));
-    $('#resDlg').showModal();
   }
   async function publish() {
     if (API_OFF) return toast('the gallery is offline on this mirror');
@@ -1795,27 +1848,33 @@ function equipItem(it, quiet) {
   else if (it.type === 'zen') { store.zenCfg = { ...(store.zenCfg || {}), mirror: 0, snow: false, scale: 1, contrast: 1, ...it.look }; if (!quiet) location.hash = '#/zen'; }
   save();
 }
-function shopCard(it, R, big) {
-  const own = R.has(it.id);
-  return win(big ? `FEATURED · ${TYPE_ONE[it.type].toUpperCase()}` : TYPE_ONE[it.type].toUpperCase(), [
+const shortDay = (ymd) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }).toLowerCase();
+/** The line under a shop item that says how rare this moment is. */
+function stockNote(it) {
+  if (it.drop) return { cls: 'acc2', text: 'exclusive · today only · never returns' };
+  const seen = lastSeen(it.id, today());
+  if (!seen) return { cls: 'acc3', text: '✦ new: first time in the shop' };
+  const d = Math.round((Date.parse(today()) - Date.parse(seen)) / 864e5);
+  return d >= 14 ? { cls: 'acc3', text: `back after ${d} days` } : { cls: 'muted', text: `last seen ${d} days ago` };
+}
+function shopCard(it, R, kind) {
+  const own = R.has(it.id), note = stockNote(it), label = kind === 'drop' ? `DROP · ${TYPE_ONE[it.type].toUpperCase()}` : kind ? `FEATURED · ${TYPE_ONE[it.type].toUpperCase()}` : TYPE_ONE[it.type].toUpperCase();
+  return win(label, [
     h('div', { class: 'ibox' }, itemPreview(it)),
     h('div', { class: 'iname' }, h('b', { text: it.name }), ' ', h('span', { class: `rar r-${it.rarity}`, text: it.rarity }), it.sale ? h('span', { class: 'sale', text: ' -40% today' }) : ''),
+    h('div', { class: `small ${note.cls}`, text: it.drop ? `${note.text} · ${shortDay(it.drop)}` : note.text }),
     h('div', { class: 'row' },
       own ? h('span', { class: 'acc3', text: '✓ owned' }) : btn(`${it.cost} ${BIT}`, () => buy(it, it.cost), { primary: R.w.balance >= it.cost, title: `buy for ${it.cost} bits` }),
       it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''),
-  ], { cls: `shopitem ${big ? 'featured' : ''} r-${it.rarity} ${own ? 'owned' : ''}`, right: it.sale ? 'sale' : big ? 'today only' : '' });
+  ], { cls: `shopitem ${kind ? 'featured' : ''} ${kind === 'drop' ? 'drop' : ''} r-${it.rarity} ${own ? 'owned' : ''}`, right: it.sale ? 'sale' : kind === 'drop' ? '1 day' : kind ? 'today' : '' });
 }
-/** When an item next turns up in the daily shop (within 90 days), as yyyy-mm-dd, or null. */
-function nextInShop(id) {
-  const t0 = Date.parse(`${today()}T00:00:00Z`);
-  for (let d = 0; d < 90; d++) { const day = new Date(t0 + d * 864e5).toISOString().slice(0, 10), s = shopFor(day); if (s.featured.id === id || s.daily.some((i) => i.id === id)) return day; }
-  return null;
-}
+/** When an item next turns up in the daily shop, as yyyy-mm-dd, or null (exclusive drops never come back). */
+const nextInShop = (id) => nextSeen(id, today());
 const CAT_ART = { avatar: '(^_^)', acolor: '▓▓▓', frame: '┌─┐', ncolor: 'Aa', title: '"…"', theme: '███', song: '♪♫', zen: '~≈~' };
 /** The full catalog: every item grouped by what it changes. Buy here when it is in today's shop. */
 function catalogView(type) {
   setTheme(false, true); setNav('shop', 'shop');
-  const R = rewards(), { featured, daily } = shopFor(today()), stock = new Map([featured, ...daily].map((i) => [i.id, i]));
+  const R = rewards(), stock = new Map(shopFor(today()).all.map((i) => [i.id, i]));
   const head = pageHead('SHOP', `> catalog · ${ITEMS.filter((i) => R.has(i.id)).length}/${ITEMS.length} collected`);
   const tabsS = h('div', { class: 'row' }, btn('today', null, { href: '#/shop' }), btn('catalog', null, { href: '#/shop/catalog', cls: 'on' }), h('span', { class: 'muted small' }, 'your bits ', h('b', { class: 'acc', text: `${BIT} ${R.w.balance}` })));
   if (!type || !TYPE_NAMES[type]) {
@@ -1838,11 +1897,12 @@ function catalogView(type) {
     if (own) act = btn('use', () => { equipItem(it); toast(`${it.name} on`); route(); });
     else if (st) act = btn(`${st.cost} ${BIT}`, () => buy(it, st.cost), { primary: R.w.balance >= st.cost });
     else if (it.unlock) act = h('span', { class: 'muted small', text: 'earned by a badge' });
-    else { const nx = nextInShop(it.id); act = h('span', { class: 'muted small', text: nx ? `in the shop ${nx.slice(5).replace('-', '/')}` : 'rare: watch the shop' }); }
+    else if (it.drop) act = h('span', { class: 'muted small', text: it.drop > today() ? `drops ${shortDay(it.drop)} · one day only` : `vaulted · was ${shortDay(it.drop)}` });
+    else { const nx = nextInShop(it.id); act = h('span', { class: 'muted small', text: nx ? `in the shop ${shortDay(nx)}` : 'rare: watch the shop' }); }
     return h('div', { class: `catitem r-${rar} ${own ? 'owned' : ''}` },
       h('div', { class: 'ibox' }, itemPreview(it)),
       h('div', { class: 'iname' }, h('b', { text: it.name }), ' ', h('span', { class: `rar r-${rar}`, text: rar })),
-      h('div', { class: 'row' }, own ? h('span', { class: 'acc3 small', text: '✓ owned' }) : h('span', { class: 'muted small', text: it.price ? `${it.price} ${BIT}` : 'free' }), act, it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''));
+      h('div', { class: 'row' }, own ? h('span', { class: 'acc3 small', text: isStarter(it) ? '✓ free for everyone' : '✓ owned' }) : h('span', { class: 'muted small', text: `${it.price} ${BIT}` }), act, it.type === 'song' ? btn('listen', () => previewSong(it.song)) : ''));
   });
   const types = Object.keys(TYPE_NAMES), at = types.indexOf(type);
   main.replaceChildren(h('div', { class: 'page shop' }, head, win(`CATALOG · ${TYPE_NAMES[type].toUpperCase()}`, [
@@ -1853,17 +1913,22 @@ function catalogView(type) {
 function shopView(sub, type) {
   if (sub === 'catalog') return catalogView(type);
   setTheme(false, true); setNav('shop', 'shop'); setStatus('new stock every day at midnight');
-  const R = rewards(), { featured, daily } = shopFor(today());
+  const R = rewards(), { featured, featured2, daily, drop } = shopFor(today()), nd = nextDrop(today());
+  const n = daily.length + 2 + (drop ? 1 : 0);
+  const teaser = nd ? win('NEXT DROP', [h('pre', { class: 'ibox tart', 'aria-hidden': 'true', text: '┌─────┐\n│  ?  │\n└─────┘' }),
+    h('div', { class: 'small' }, h('b', { text: `a mystery ${TYPE_ONE[nd.type]}` }), ' ', h('span', { class: 'rar r-exclusive', text: 'exclusive' })),
+    h('div', { class: 'muted small', text: `${shortDay(nd.drop)} · on sale for one day, then gone for good` })], { cls: 'shopitem teaser' }) : '';
   const clock = h('span', { class: 'acc2' }); countdownTo(clock, { big: false });
   const ownedN = ITEMS.filter((i) => R.has(i.id)).length;
   main.replaceChildren(h('div', { class: 'page shop' },
-    pageHead('SHOP', `> ${daily.length + 1} drops today · spend the bits you earn by coding`),
+    pageHead('SHOP', `> ${n} items today${drop ? ' + an exclusive drop' : ''} · rare things only`),
     win('SHOP', [
       h('div', { class: 'row' }, btn('today', null, { href: '#/shop', cls: 'on' }), btn('catalog', null, { href: '#/shop/catalog', title: 'Browse everything, grouped by what it changes' })),
       h('div', { class: 'shophead' },
         h('div', {}, h('span', { class: 'muted', text: 'your bits ' }), h('b', { class: 'acc bits', text: `${BIT} ${R.w.balance}` }), h('span', { class: 'muted small', text: `  ·  collection ${ownedN}/${ITEMS.length}` })),
         h('div', {}, h('span', { class: 'muted', text: 'new stock in ' }), clock)),
-      h('div', { class: 'shoplay' }, shopCard(featured, R, true), h('div', { class: 'shopgrid' }, ...daily.map((it) => shopCard(it, R)))),
+      h('p', { class: 'muted small', text: `you never need the shop to play: every common look is already yours, and every mode and level opens by playing. the shop is only for rare pieces. nothing stays two days running, and exclusive drops are sold for one day and never come back.` }),
+      h('div', { class: 'shoplay' }, h('div', { class: 'shopfeat' }, ...(drop ? [shopCard(drop, R, 'drop')] : []), shopCard(featured, R, 'feat'), shopCard(featured2, R, 'feat'), teaser), h('div', { class: 'shopgrid' }, ...daily.map((it) => shopCard(it, R)))),
       h('details', { class: 'zhow' }, h('summary', { text: 'how do I earn bits?' }), h('pre', { class: 'small zref', text:
 `welcome gift                  ${BIT} 100
 finish a puzzle               ${BIT} 1 per 10%
@@ -1872,7 +1937,10 @@ advent door                   ${BIT} +5
 clear a campaign level        ${BIT} 25 + level/2 (+10 for 100%)
 win a versus round            ${BIT} 15
 every badge                   ${BIT} ${BADGE_BITS}
-draw mode (no code)           half bits` })),
+draw mode (no code)           half bits
+
+common items (under ${FREE_BELOW} ${BIT}) are free for everyone.
+if you bought any before, those bits are back in your wallet.` })),
     ], { cls: 'solid', right: today() })));
 }
 

@@ -586,7 +586,7 @@ a.cm-row:hover { background: color-mix(in srgb, var(--acc) 10%, transparent); }
 @keyframes pglitch { 0%, 90% { text-shadow: none; transform: none; } 92% { text-shadow: -2px 0 #ff4fd8, 2px 0 #33ff66; transform: translateX(1px); } 96% { text-shadow: 2px 0 #ff4fd8, -2px 0 #00d4ff; transform: translateX(-1px); } }
 @media (prefers-reduced-motion: reduce) { .pgold, .prainbow, .pglitch { animation: none; } }
 .rar { font-size: .85em; padding: 0 4px; border: 1px solid currentColor; }
-.r-common { color: var(--muted); } .r-rare { color: #4fb8ff; } .r-epic { color: #c08bff; } .r-legendary { color: #ffd24a; } .r-free { color: var(--muted); }
+.r-common { color: var(--muted); } .r-rare { color: #4fb8ff; } .r-epic { color: #c08bff; } .r-legendary { color: #ffd24a; } .r-free { color: var(--muted); } .r-exclusive { color: #ff5f8f; }
 .shopitem.r-epic .win-top .wtt, .shopitem.r-epic .wb { color: #c08bff; }
 .shopitem.r-legendary .win-top .wtt, .shopitem.r-legendary .wb { color: #ffd24a; text-shadow: 0 0 8px rgba(255, 210, 74, .6); }
 .shoplay { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 8px; align-items: start; }
@@ -598,6 +598,9 @@ a.cm-row:hover { background: color-mix(in srgb, var(--acc) 10%, transparent); }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--acc); cursor: pointer; text-decoration: underline; }
 .pnick { font-weight: 700; font-size: 1.1em; }
 @media (max-width: 800px) { .shoplay { grid-template-columns: 1fr; } }
+.shopfeat { display: grid; gap: 8px; }
+.shopitem.drop .win-top .wtt, .shopitem.drop .wb { color: #ff5f8f; text-shadow: 0 0 8px rgba(255, 95, 143, .55); }
+.shopitem.teaser .ibox { height: 4.4em; color: var(--muted); }
 /* versus */
 .vslist { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .vsrow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 1.5ch; align-items: center; padding: 6px 8px; border: 1px dashed var(--frame); }
@@ -740,3 +743,10 @@ body.navopen header.bar { z-index: 60; }
 .cmt .ctext { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cmt .cacts { margin-left: 8px; }
 .cform .zin { flex: 1; min-width: 0; }
+/* studio code book */
+.cbook { max-height: 60dvh; overflow: auto; padding-right: 4px; }
+.cbsec { margin: 14px 0 0; font-size: 13px; color: var(--acc3); }
+.cbitem { border-left: 2px solid var(--dim); padding: 4px 0 4px 10px; margin: 8px 0; }
+.cbex pre.ref { margin: 4px 0; white-space: pre; }
+.cbook .lvl-medium { color: var(--acc3); } .cbook .lvl-hard { color: var(--bad); }
+.cbbtn .bl { color: var(--acc3); }

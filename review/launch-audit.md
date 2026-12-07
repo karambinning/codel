@@ -77,11 +77,25 @@ Tested end to end in the browser as two players (alice and bob): invite link →
 
 All 25 doors redrawn so each picture reads clearly as its subject, and they ramp up steadily: week 1 one rule each on small grids (25x11 → door 07 Snowflake, 41x19, six arms with side branches), week 2 circles, curves and outlines, week 3 scenes from parts with slopes and shading (lighting on the pudding, a five-point star polygon), last days whole scenes (Village at Night 61x22, Fireplace 59x24, The Grand Tree 65x28). Dates, unlock logic and ids unchanged; no char budgets. Doors 1–7 solved at 100% in the browser; every door's reference solution reproduces its target in the player runtime (tests). Players who already finished doors 1–7 keep their scores but will see the new pictures.
 
+## Round 3: home, studio code book, social gallery, shop, boards, accounts
+
+| Page | Change |
+|---|---|
+| Home (`#/`) | Campaign and Learn tiles: no date, no "locked" word; a yellow padlock box instead, still open on click. Nav links match. Others unchanged |
+| Studio (`#/studio`) | `[api]` became **`[code book]`**: functions + controls (every function, event and input, each with a copy/insert example), 8 recipes (christmas tree with lights, bouncing ball, catch the presents, fireworks, countdown, plasma, snake, 3D cube), 13 snippets, search, and **my code** (the last 10 versions of your code, kept whenever a recipe or example replaces it). Storage key `store.studio` untouched; backups go in a new key `studioBackups` |
+| Gallery / art view | Comments (post, delete by author or artist, report; hidden after reports from 3 networks), share button with a count, 💬 count on cards, comment notifications in the versus inbox |
+| Shop (`#/shop`) | Rare-only shop: 2 featured + 10 daily + exclusive one-day drops, nothing two days running, new/last-seen labels, next-drop teaser. Common items (under 100 bits) free for everyone, earlier purchases refunded. Catalog kept, with drop states. See `review/research-krillion-and-shops.md` |
+| Stats (`#/stats`) | LEADERBOARDS window: global / friends / national tabs × this week / streak / perfect |
+| Profile (`#/profile`) | YOU, ANYWHERE: claim a name + secret once, sign in on any device; auto backup every 90 s and on leaving |
+| privacy.html | Comments, shares, country code, accounts (salted hash only) |
+
+Browser-tested on the local server (port 8790): padlock tiles, boards, account claim + sign-in on a fresh device, comment / like / share, shop and catalog at 375 px and desktop (no sideways scroll, no console errors), code book tabs, load + run, and my code restore list.
+
 ## Launch readiness
 
 | Area | Status |
 |---|---|
-| Tests | `npm test`: 24/24 pass |
+| Tests | `npm test`: 31/31 pass |
 | Console errors | none from the app on any page (only the expected 400s while testing bad input) |
 | Security | no `innerHTML` anywhere; strict CSP (`_headers` + meta); player code in a worker / sandboxed iframe; all API input validated and rate limited; admin key compared in constant time; no secrets in the repo |
 | Privacy / consent | no analytics, no cookies, no third-party requests, so no consent banner is needed. Privacy page updated |
@@ -92,7 +106,7 @@ All 25 doors redrawn so each picture reads clearly as its subject, and they ramp
 ## Launch blockers still open
 
 1. **The API is not deployed.** The live site is GitHub Pages with `codel-api` empty, so leaderboards, the community gallery, the feedback inbox, **versus groups/leagues/server inbox** and **short device codes** are offline there. Fix: `npm run db:create` → put the id in `wrangler.toml` → `npm run db:migrate` → set `ADMIN_KEY`, `IP_SALT`, `ALLOWED_ORIGIN` → `npm run deploy` → set the Pages URL in `<meta name="codel-api">`.
-2. **Migrate the new tables** (`vs_players`, `vs_friends`, `vs_inbox`, `groups`, `group_members`, `league`, `sync`, index `results_player`) when the API goes up: `npm run db:migrate` (all `IF NOT EXISTS`, safe to rerun).
+2. **Migrate the new tables** (`vs_players`, `vs_friends`, `vs_inbox`, `groups`, `group_members`, `league`, `sync`, index `results_player`, and round 3's `player_cc`, `comments`, `comment_reports`, `art_shares`, `share_log`, `accounts`) when the API goes up. National boards rely on Cloudflare's country header, so they only work once deployed: `npm run db:migrate` (all `IF NOT EXISTS`, safe to rerun).
 3. Narrow `connect-src https://*.pages.dev` in `public/index.html` to the real API origin once known.
 4. Privacy contact is GitHub issues only: add a private email for data requests.
 5. Studio canvas needs one check in a real browser after deploy: the built-in test browser doesn't run scripts in `sandbox="allow-scripts"` frames, so the sandbox could only be checked unsandboxed here.
