@@ -113,6 +113,13 @@ Not done: a frame-rate cap for live wallpapers (the sandbox runs at display rate
 - Every test tab was muted (codel:v1 music=0) before driving it.
 - Not checked here: the live sandboxed canvas in "play ▶" (the test browser shows the frame blank; same limit as item 5 below). Escape doesn't close the play dialog while the sandbox frame has focus; the close button does.
 
+## Round 6: typed avatars
+
+- Profile has a TYPE YOUR AVATAR box: up to 9 keyboard (ASCII) characters on one line, live preview in your frame and colour, "use it" (or Enter) and "reset". Free; shop avatars stay as premium presets, and equipping one switches the typed one off.
+- One word filter for names and avatars: the list moved to `public/js/clean.js`, and `api/moderation.js` re-exports it, so the browser and the server filter the same words. The server also filters avatars it stores (`vs_players.avatar`).
+- Shows wherever avatars show: profile, versus card, friends, league and group boards, vs links (JSON in base64, shown as text only), and now gallery comments (the comment list joins `vs_players` for the avatar; no new column). Incoming avatars from links and the server are capped and swapped for (^_^) if they fail the filter.
+- Saved as `store.myAv` with `equip.avatar = 'av-own'`, both inside the existing codel:v1 save; no keys renamed.
+
 ## Launch readiness
 
 | Area | Status |

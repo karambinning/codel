@@ -23,7 +23,7 @@ export function weekOf(t = Date.now()) {
 const dayStart = (t = Date.now()) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
 const code = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => CODE_ABC[b % CODE_ABC.length]).join('');
 const cleanNick = (s) => { const n = String(s || ''); return NICK_RE.test(n) && isClean(n) ? n : ''; };
-const cleanAv = (s) => cleanText(s, 12) || '(^_^)';
+const cleanAv = (s) => { const a = cleanText(s, 12); return a && isClean(a) ? a : '(^_^)'; };
 
 /** Make sure this player owns this fid; register or refresh the public profile. Returns an error string or null. */
 async function claim(db, b) {

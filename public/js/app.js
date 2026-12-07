@@ -1,16 +1,17 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207i';
-import { startPlasma, compileFormula } from './bg.js?v=20261207i';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207i';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207i';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207i';
-import { NEWS } from './news.js?v=20261207i';
-import { FEATURED, featuredById } from './featured.js?v=20261207i';
-import { music } from './music.js?v=20261207i';
-import { weekKey, themeFor } from './weekly.js?v=20261207i';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207i';
-import { ERAS, HITS } from './history.js?v=20261207i';
-import { encodeWall, decodeWall } from './wall.js?v=20261207i';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207j';
+import { startPlasma, compileFormula } from './bg.js?v=20261207j';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207j';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS } from './puzzles.js?v=20261207j';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207j';
+import { NEWS } from './news.js?v=20261207j';
+import { FEATURED, featuredById } from './featured.js?v=20261207j';
+import { music } from './music.js?v=20261207j';
+import { weekKey, themeFor } from './weekly.js?v=20261207j';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207j';
+import { ERAS, HITS } from './history.js?v=20261207j';
+import { encodeWall, decodeWall } from './wall.js?v=20261207j';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207j';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -1453,7 +1454,7 @@ function commentsWin(a) {
     if (!r || r.error) return list.replaceChildren(h('div', { class: 'muted', text: API_OFF ? 'comments switch on with the codel server.' : 'comments could not load right now.' }));
     setCount(r.items.length);
     list.replaceChildren(...(r.items.length ? r.items.map((c) => h('div', { class: `cmt ${c.mine ? 'me' : ''}` },
-      h('div', {}, h('span', { class: 'acc', text: c.nick }), h('span', { class: 'muted small', text: `  ${ago(c.created) === 'now' ? 'just now' : `${ago(c.created)} ago`}` }),
+      h('div', {}, c.avatar ? h('span', { class: 'muted cav', text: `${theirAvatar(c.avatar)} ` }) : '', h('span', { class: 'acc', text: c.nick }), h('span', { class: 'muted small', text: `  ${ago(c.created) === 'now' ? 'just now' : `${ago(c.created)} ago`}` }),
         h('span', { class: 'cacts' },
           c.canDelete ? btn('delete', async () => { const r = await api(`comment/${c.id}/delete`, { player: store.player }); if (r && !r.error) load(); else toast('could not delete'); }, { cls: 'small' }) : '',
           c.mine ? '' : btn('report', async () => { if (!confirm('Report this comment to the moderators?')) return; const r = await api(`comment/${c.id}/report`, { player: store.player }); toast(r && !r.error ? 'reported. thank you.' : 'could not report'); }, { cls: 'small' }))),
@@ -2018,9 +2019,19 @@ function campaignView(chArg) {
 const eqItem = (slot, fallback) => { const R = rewards(), id = (store.equip || {})[slot]; return item(id) && R.has(id) ? item(id) : item(fallback); };
 /** Paint an element with a colour item (plain colour or an animated special). */
 function paint(el, it) { if (!it) return el; if (it.css) el.classList.add(it.css); else el.style.color = it.hex; return el; }
+/** A typed avatar is free and lives in store.myAv; equip.avatar = 'av-own' means it's the one in use. */
+const OWN_AV = 'av-own';
+const ownAvatar = (glyph) => ({ id: OWN_AV, type: 'avatar', name: 'your own', glyph });
+/** The avatar in use: your typed one when it's on and still clean, else the equipped shop one. */
+function myAvatar() {
+  const own = (store.equip || {}).avatar === OWN_AV && cleanAvatar(store.myAv);
+  return own ? ownAvatar(own) : eqItem('avatar', 'av-smile');
+}
+/** Someone else's avatar from a link or the server: shown as text only, capped, and replaced if it isn't friendly. */
+const theirAvatar = (a, fallback = '(^_^)') => { const t = String(a || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 16); return t && isClean(t) ? t : fallback; };
 /** Your avatar inside your frame, in your colour. Pass overrides to preview a single item. */
 function avatarEl(o = {}) {
-  const av = o.avatar || eqItem('avatar', 'av-smile'), fr = o.frame || eqItem('frame', 'fr-plain'), col = o.acolor || eqItem('acolor', 'ac-white');
+  const av = o.avatar || myAvatar(), fr = o.frame || eqItem('frame', 'fr-plain'), col = o.acolor || eqItem('acolor', 'ac-white');
   const [tl, t, tr, r, bl, b, br, l] = [...fr.chars], g = av.glyph, n = [...g].length + 2;
   const box = h('pre', { class: 'avbox' }, h('span', { class: 'avf', text: `${tl}${t.repeat(n)}${tr}\n${l} ` }), paint(h('span', { class: 'avg', text: g }), col), h('span', { class: 'avf', text: ` ${r}\n${bl}${b.repeat(n)}${br}` }));
   return box;
@@ -2331,6 +2342,7 @@ doors    ${String(doors).padStart(2)}/25     versus   ${String((store.vsHist || 
   // collection: what you own, tap to use it
   const inUse = (it) => {
     const eq = store.equip || {};
+    if (it.type === 'avatar' && myAvatar().id === OWN_AV) return false;
     if (['avatar', 'acolor', 'ncolor', 'frame', 'title'].includes(it.type)) return (eq[it.type] && R.has(eq[it.type]) ? eq[it.type] : { avatar: 'av-smile', acolor: 'ac-white', ncolor: 'nc-white', frame: 'fr-plain', title: 'ti-new' }[it.type]) === it.id;
     if (it.type === 'song') return (store.song || 'auto') === it.song;
     if (it.type === 'theme') return store.ctheme === it.name;
@@ -2346,7 +2358,39 @@ doors    ${String(doors).padStart(2)}/25     versus   ${String((store.vsHist || 
         return b;
       }), all.length > mine.length ? h('a', { class: 'more', href: '#/shop', text: `+${all.length - mine.length} more` }) : ''));
   })), { right: 'tap to use' });
-  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.size} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, coll), h('div', { class: 'pcol' }, accountWin(), devicesWin(), badges)));
+  main.replaceChildren(h('div', { class: 'page profile' }, pageHead('PROFILE', `> ${store.nick || 'player'} · ${R.badges.size} badges · ${BIT} ${R.w.balance}`), h('div', { class: 'pcol' }, card, avatarMaker(), coll), h('div', { class: 'pcol' }, accountWin(), devicesWin(), badges)));
+}
+
+/** Type your own avatar: free, one line of ASCII, previewed live in your frame and colour. */
+function avatarMaker() {
+  const using = myAvatar().id === OWN_AV;
+  const inp = h('input', { class: 'zin avin', maxlength: AV_MAX, value: store.myAv || '', placeholder: '(o_o)', spellcheck: 'false', autocomplete: 'off', 'aria-label': `Type your avatar, up to ${AV_MAX} characters`, 'aria-describedby': 'avnote' });
+  const prev = h('div', { class: 'avprev', 'aria-live': 'polite' });
+  const note = h('div', { id: 'avnote', class: 'muted small' });
+  const useB = btn(using ? 'saved' : 'use it', () => save1(), { primary: true });
+  const check = () => {
+    const raw = inp.value, a = cleanAvatar(raw), left = AV_MAX - raw.length;
+    let msg = `${left} of ${AV_MAX} left · letters, numbers and symbols on your keyboard (ascii), one line`, bad = false;
+    if (raw.trim() && !/^[\x20-\x7e]*$/.test(raw)) { msg = 'only keyboard characters (ascii): no emoji or accents'; bad = true; }
+    else if (raw.trim() && !a) { msg = 'please pick something friendlier'; bad = true; }
+    note.textContent = msg; note.classList.toggle('bad', bad);
+    prev.replaceChildren(avatarEl({ avatar: ownAvatar(a || (raw.trim() ? '?' : '(o_o)')) }));
+    useB.disabled = !a; useB.textContent = using && a === store.myAv ? 'saved' : 'use it';
+  };
+  function save1() {
+    const a = cleanAvatar(inp.value);
+    if (!a) return toast('that avatar can\'t be used');
+    store.myAv = a; (store.equip ||= {}).avatar = OWN_AV; save();
+    toast(`${a} is your avatar now`); vsApi('hello'); route();
+  }
+  inp.addEventListener('input', check);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save1(); } });
+  const reset = btn('reset', () => {
+    delete store.myAv; if ((store.equip || {}).avatar === OWN_AV) delete store.equip.avatar; save();
+    toast('back to your shop avatar'); vsApi('hello'); route();
+  });
+  check();
+  return win('TYPE YOUR AVATAR', [h('div', { class: 'avmake' }, prev, h('div', { class: 'avside' }, inp, note, h('div', { class: 'row' }, useB, reset)))], { right: 'free' });
 }
 
 /* ---------- devices: move a profile between devices with a short code (online) or a link / file (anywhere) ---------- */
@@ -2530,7 +2574,7 @@ function devicesWin() {
    You make a picture with code. Your char count sets their budget (x1.5), so it can't be pasted in.
    They try to match it: 80%+ wins them the round, less wins it for you. Then they make one for you.
    store.vs[friendId] = { n, a, me, them, rounds, pending (their picture for you), res (your last result to send), sent, t } */
-const vsMe = () => ({ id: store.fid, n: store.nick || '', a: eqItem('avatar', 'av-smile').glyph });
+const vsMe = () => ({ id: store.fid, n: store.nick || '', a: myAvatar().glyph });
 const vsFriend = (id) => ((store.vs ||= {})[id] ||= { n: '', a: '(^_^)', me: 0, them: 0, rounds: 0, t: Date.now() });
 const vsInviteUrl = () => `${location.origin}${location.pathname}#/vs/i/${b64e({ ...vsMe() })}`;
 async function copyLink(url, msg = 'link copied: send it to your friend') {
@@ -2546,7 +2590,7 @@ function vsMeet(from) {
   const id = cleanVsId(from.id);
   if (!id || id === store.fid) return null;
   const f = vsFriend(id);
-  f.n = cleanVsNick(from.n) || f.n; f.a = String(from.a || f.a).slice(0, 16); f.t = Date.now();
+  f.n = cleanVsNick(from.n) || f.n; f.a = theirAvatar(from.a, f.a || '(^_^)'); f.t = Date.now();
   return id;
 }
 function vsPuzzle(pid) {
@@ -2644,7 +2688,7 @@ async function vsSync() {
   const r = await vsApi('inbox');
   if (!r || r.error || !Array.isArray(r.items)) return false;
   for (const it of r.items.slice().reverse()) {
-    const from = { id: cleanVsId(it.from_fid), n: cleanVsNick(it.nick), a: String(it.avatar || '(^_^)').slice(0, 12) }, bd = it.body || {};
+    const from = { id: cleanVsId(it.from_fid), n: cleanVsNick(it.nick), a: theirAvatar(it.avatar) }, bd = it.body || {};
     if (from.id && from.id !== store.fid) { const f = vsFriend(from.id); f.n = from.n || f.n; f.a = from.a || f.a; }
     let text = '', href = '#/versus';
     if (it.kind === 'challenge' && getPuzzle(String(bd.puzzle || ''))) {
@@ -2762,7 +2806,7 @@ function versusView(tab = 'inbox', arg = '') {
         const rowsL = L.table.map((r, i) => {
           const zone = i < L.up && r.pts > 0 ? 'up' : i >= L.table.length - L.down ? 'down' : '';
           return h('div', { class: `lrow ${r.fid === store.fid ? 'me' : ''} ${zone}` },
-            h('span', { text: `${String(i + 1).padStart(2)}.` }), h('span', { class: 'acc vsav', text: r.avatar || '' }), h('span', { class: 'lname', text: r.nick || `#${r.fid.slice(0, 5)}` }),
+            h('span', { text: `${String(i + 1).padStart(2)}.` }), h('span', { class: 'acc vsav', text: r.avatar ? theirAvatar(r.avatar) : '' }), h('span', { class: 'lname', text: r.nick || `#${r.fid.slice(0, 5)}` }),
             h('span', { class: 'muted small', text: `${r.plays} played` }), h('b', { text: `${r.pts}` }), h('span', { class: 'lz', text: zone === 'up' ? '▲' : zone === 'down' ? '▼' : '' }));
         });
         panel.replaceChildren(
@@ -2816,7 +2860,7 @@ async function vsGroupView(code) {
   if (!g || g.error) { toast((g && g.error) || 'could not reach the server'); location.hash = '#/versus/groups'; return; }
   setStatus(`group ${g.name} · ${g.week.length}/${g.cap}`);
   const table = (rowsG, label) => h('div', { class: 'ltable' }, h('div', { class: 'acc', text: label }), ...rowsG.map((r, i) => h('div', { class: `lrow ${r.fid === store.fid ? 'me' : ''}` },
-    h('span', { text: `${String(i + 1).padStart(2)}.` }), h('span', { class: 'acc vsav', text: r.avatar || '' }), h('span', { class: 'lname', text: `${r.nick || `#${r.fid.slice(0, 5)}`}${r.role === 'owner' ? ' ★' : ''}` }),
+    h('span', { text: `${String(i + 1).padStart(2)}.` }), h('span', { class: 'acc vsav', text: r.avatar ? theirAvatar(r.avatar) : '' }), h('span', { class: 'lname', text: `${r.nick || `#${r.fid.slice(0, 5)}`}${r.role === 'owner' ? ' ★' : ''}` }),
     h('span', { class: 'muted small', text: `${r.plays} played` }), h('b', { text: `${r.pts}` }),
     g.mine && r.fid !== store.fid ? h('button', { type: 'button', class: 'linkish small', text: 'remove', onclick: async () => { if (!confirm(`Remove ${r.nick || 'them'} from ${g.name}?`)) return; const x = await vsApi('group-kick', { code: g.code, who: r.fid }); toast(x && !x.error ? 'removed' : (x && x.error) || 'failed'); route(); } }) : h('span', {}))));
   const invite = `join my codel group "${g.name}": open versus > groups and enter ${g.code}\n${location.origin}${location.pathname}#/versus/groups`;

@@ -83,9 +83,9 @@ export const COMMENT_MAX = 240;
 export async function comments(db, artId, player) {
   const art = await db.prepare('SELECT player FROM art WHERE id = ? AND hidden = 0').bind(artId).first();
   if (!art) return no('not found', 404);
-  const rows = (await db.prepare('SELECT id, player, nick, text, created FROM comments WHERE art = ? AND hidden = 0 ORDER BY id ASC LIMIT 200').bind(artId).all()).results || [];
+  const rows = (await db.prepare('SELECT c.id, c.player, c.nick, c.text, c.created, p.avatar FROM comments c LEFT JOIN vs_players p ON p.player = c.player WHERE c.art = ? AND c.hidden = 0 ORDER BY c.id ASC LIMIT 200').bind(artId).all()).results || [];
   const isOwner = PLAYER_RE.test(player || '') && art.player === player;
-  return ok({ items: rows.map((r) => ({ id: r.id, nick: r.nick, text: r.text, created: r.created, mine: r.player === player, canDelete: r.player === player || isOwner })) });
+  return ok({ items: rows.map((r) => ({ id: r.id, nick: r.nick, avatar: r.avatar || '', text: r.text, created: r.created, mine: r.player === player, canDelete: r.player === player || isOwner })) });
 }
 export async function addComment(db, artId, b, ipk, limit) {
   if (!PLAYER_RE.test(b.player || '')) return no('bad player');

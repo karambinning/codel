@@ -835,3 +835,12 @@ body.wall #main { position: fixed; inset: 0; padding: 0; margin: 0; max-width: n
 .term .tbtns { margin-top: 8px; }
 .tskip { text-align: right; margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { #resDlg .termpop.crt, .term .shown, .term .tcur { animation: none; } }
+
+/* typed avatar */
+.avmake { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.avprev { min-width: 15ch; display: flex; justify-content: center; }
+.avprev .avbox { font-size: 1.4em; }
+.avside { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 200px; }
+.avin { width: 14ch; font-size: 1.15em; }
+#avnote.bad { color: #ff5a5a; }
+.cmt .cav { white-space: pre; }
