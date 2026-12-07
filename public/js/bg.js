@@ -158,7 +158,7 @@ export function startPlasma(canvas) {
   // Phones: draw the background at 1x and ~15 fps, and size it to the tallest the screen can get, so the address bar
   // sliding in and out on scroll never forces the canvas to be thrown away and rebuilt (that churn crashes iOS Safari).
   const PHONE = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
-  const STEP = PHONE ? 110 : 55; // background is decoration: ~15-18 fps keeps laptops cool and the page snappy
+  const STEP = PHONE ? 140 : 80; // background is decoration: ~15-18 fps keeps laptops cool and the page snappy
   let sizedW = 0, sizedH = 0;
   function resize() {
     const w = innerWidth, hgt = PHONE ? Math.max(innerHeight, screen.height || 0, screen.width || 0) : innerHeight;
@@ -280,7 +280,7 @@ export function startPlasma(canvas) {
 
   function frame(ts) {
     if (!reduce || !drawn) requestAnimationFrame(frame);
-    if (document.hidden || ts - last < STEP) return;
+    if (document.hidden || ts - last < (!zen && document.body.classList.contains("inner") ? 400 : STEP)) return; // inner pages dim the background to 20%: barely animate it there
     const dt = prevTs ? Math.min(.2, (ts - prevTs) / 1000) : 0;
     drawn = true; last = ts; prevTs = ts;
     clock += dt * (zen ? zen.speed : 1);
