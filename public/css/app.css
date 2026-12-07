@@ -939,3 +939,21 @@ body.navfold.navopen .nav a.on { border-style: solid; }
 html, body { overflow-x: hidden; max-width: 100%; }
 main, .page, .win, .win-body { min-width: 0; }
 main p, main li, main .small { overflow-wrap: anywhere; }
+
+/* history: the deep layer and its sources */
+.hvmore .hvlede { color: #d6e6f5; }
+.hvled { border-top: 1px dashed var(--dim); padding-top: 6px; }
+.hvled b, .hvsrc > b { color: var(--hue); }
+.hvsrc { margin-top: 8px; }
+.hvsrc ol { margin: 4px 0 0; padding-left: 3ch; }
+.hvsrc li { margin: 3px 0; }
+.hvsrc a { color: var(--acc2); text-decoration: underline; text-underline-offset: 2px; }
+.hvsrc a:hover, .hvsrc a:focus-visible { color: var(--hue); }
+.hvhost { color: var(--muted); font-size: 11px; }
+.hvleft.deep { overscroll-behavior: contain; padding-right: 6px; }
+@media (max-width: 760px) { .hvcard:has(.hvleft.deep) { grid-template-rows: minmax(0, 1fr); } .hvcard:has(.hvleft.deep) .hvright { display: none; } .hvleft.deep { max-height: 100%; } }
+/* the rail keeps every stop on one line at any width: nodes shrink before they run off the edge */
+.hvnodes { min-width: 0; overflow: hidden; }
+.hvnode { flex: 0 1 13px; min-width: 4px; }
+.hvnode i { max-width: calc(100% - 1px); }
+@media (max-width: 760px) { .hvnode { flex-basis: 8px; } }

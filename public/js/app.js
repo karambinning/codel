@@ -1,18 +1,19 @@
 // Codel: the daily ASCII code puzzle. Single-page app, hash routes, every view fits one screen.
-import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zf';
-import { startPlasma, compileFormula } from './bg.js?v=20261207zf';
-import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zf';
-import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zf';
-import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zf';
-import { NEWS } from './news.js?v=20261207zf';
-import { FEATURED, featuredById } from './featured.js?v=20261207zf';
-import { music } from './music.js?v=20261207zf';
-import { weekKey, themeFor } from './weekly.js?v=20261207zf';
-import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zf';
-import { ERAS, HITS } from './history.js?v=20261207zf';
-import { TRY } from './tryit.js?v=20261207zf';
-import { encodeWall, decodeWall } from './wall.js?v=20261207zf';
-import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zf';
+import { h, win, btn, bigText, bar, typeInto, decode, countUp } from './ui.js?v=20261207zg';
+import { startPlasma, compileFormula } from './bg.js?v=20261207zg';
+import { MAX_RUNS, MAX_CODE, STUDIO_MAX_CODE, renderRef, renderFrames, scoreFrames, score, diff, countChars, codeScore, tile, tierName, TIERS_FESTIVE, TIERS_STANDARD } from './engine.js?v=20261207zg';
+import { ADVENT, ADVENT_YEAR, getPuzzle, doorOpenDate, isAdvent, ymd, CAMPAIGN, CHAPTERS, SEASON, campaignId, LESSONS, lessonId, TIERS, TIER_NAME } from './puzzles.js?v=20261207zg';
+import { BIT, ITEMS, item, TYPE_NAMES, TYPE_ONE, BADGES, BADGE_BITS, CLEAR, cleared, levelOpen, lessonDone, lessonOpen, earnedBadges, wallet, owns, shopFor, rarityOf, isStarter, lastSeen, nextSeen, nextDrop, FREE_BELOW, puzzleBits } from './meta.js?v=20261207zg';
+import { NEWS } from './news.js?v=20261207zg';
+import { FEATURED, featuredById } from './featured.js?v=20261207zg';
+import { music } from './music.js?v=20261207zg';
+import { weekKey, themeFor } from './weekly.js?v=20261207zg';
+import { BOOK, SNIPPETS, RECIPES } from './codebook.js?v=20261207zg';
+import { ERAS, HITS } from './history.js?v=20261207zg';
+import { DEEP } from './history-deep.js?v=20261207zg';
+import { TRY } from './tryit.js?v=20261207zg';
+import { encodeWall, decodeWall } from './wall.js?v=20261207zg';
+import { cleanAvatar, isClean, AV_MAX } from './clean.js?v=20261207zg';
 
 /* ================================================================== */
 /*  state                                                              */
@@ -2278,8 +2279,8 @@ function openInStudio(code, w, hh, what) {
 }
 /** Every era and every hit on one line, oldest first. */
 const yearNum = (y) => (y === 'today' ? 2026 : parseInt(y, 10) + (/s$/.test(y) ? 0.5 : 0));
-const TIMELINE = [...ERAS.map((e) => ({ ...e, kind: 'era', key: e.id, id: `e-${e.id}` })), ...HITS.map((x) => ({ ...x, kind: 'hit', title: x.name, why: x.blurb }))]
-  .map((x, i) => ({ ...x, n: yearNum(x.year), o: i }))
+const TIMELINE = [...ERAS.map((e) => ({ ...e, kind: 'era', key: e.id, id: `e-${e.id}`, deep: DEEP[e.id] })), ...HITS.map((x) => ({ ...x, kind: 'hit', title: x.name, why: x.blurb, deep: DEEP[`hit:${x.id}`] }))]
+  .map((x, i) => ({ ...x, n: x.sort ?? yearNum(x.year), o: i }))
   .sort((a, b) => a.n - b.n || (a.kind === b.kind ? a.o - b.o : a.kind === 'era' ? -1 : 1));
 const HUES = ['#00d4ff', '#ff4a5a', '#ffb000', '#39ff6a', '#a98bff', '#ff4fd8'];
 const hueOf = (x) => HUES[Math.max(0, Math.min(HUES.length - 1, Math.floor((x.n - 1800) / 40)))];
@@ -2371,12 +2372,18 @@ function historyView(sub, id) {
     scrambleTo(date, x.year === 'today' ? 'TODAY' : x.year.toUpperCase());
     title.textContent = x.title; copy.textContent = x.why;
     list.replaceChildren(...(x.kind === 'era' ? x.changed || [] : x.steps.slice(0, 3)).map((t) => h('li', { text: t })));
+    const d = x.deep || {}, src = d.src || [];
+    const srcList = src.length ? h('div', { class: 'hvsrc' }, h('b', { text: `sources · ${src.length}` }),
+      h('ol', {}, ...src.map(([label, url]) => h('li', {}, h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: label }), h('span', { class: 'hvhost', text: ` · ${new URL(url).hostname.replace(/^www\./, '')} ↗` }))))) : '';
+    const next = TIMELINE[at + 1];
+    const ledEl = d.led ? h('p', { class: 'hvled' }, h('b', { text: 'what came next · ' }), d.led, next ? ' ' : '', next ? h('button', { type: 'button', class: 'linkish', text: `→ ${next.year} ${next.title}`, onclick: () => go(at + 1) }) : '') : '';
     more.replaceChildren(...(x.kind === 'era'
-      ? [h('div', { class: 'hvpeople' }, h('b', { text: 'who · ' }), x.people || ''), h('p', { text: x.more || '' })]
-      : [h('ol', { class: 'small' }, ...x.steps.map((t) => h('li', { text: t }))), h('pre', { class: 'hitcode', text: x.code })]));
+      ? [h('div', { class: 'hvpeople' }, h('b', { text: 'who · ' }), x.people || ''), h('p', { class: 'hvlede', text: x.more || '' }), ...(d.story || []).map((t) => h('p', { text: t })), ledEl, srcList]
+      : [h('ol', { class: 'small' }, ...x.steps.map((t) => h('li', { text: t }))), h('pre', { class: 'hitcode', text: x.code }), srcList]));
     setMore(false);
-    const moreB = btn('more info', () => { setMore(!moreOpen); moreB.querySelector('.bl').textContent = moreOpen ? 'less' : 'more info'; }, { title: x.kind === 'era' ? 'Who, what changed and the longer story' : 'Step by step, with the code' });
+    const moreB = btn('go deeper', () => { setMore(!moreOpen); moreB.querySelector('.bl').textContent = moreOpen ? 'less' : 'go deeper'; }, { title: x.kind === 'era' ? 'The full story: people, context, what came next and sources' : 'Step by step, with the code and sources' });
     acts.replaceChildren(moreB);
+    if (src.length) acts.append(btn(`sources ${src.length}`, () => { setMore(true); moreB.querySelector('.bl').textContent = 'less'; srcList.scrollIntoView({ block: 'nearest', behavior: reduceMo() ? 'auto' : 'smooth' }); }, { title: 'Where to read more: museums, original papers and encyclopedias' }));
     if (x.kind === 'era') {
       if (x.try) acts.append(btn('try it ▶', () => showToy(x), { primary: true, title: 'A hands-on toy for this stop' }));
       const hit = x.hit && TIMELINE.findIndex((y) => y.kind === 'hit' && y.id === x.hit);

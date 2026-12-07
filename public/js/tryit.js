@@ -1,7 +1,7 @@
 // History "try it" toys: one small hands-on piece per stop, written from scratch for Codel.
 // Each toy is make(root, ctx) -> stop(). ctx: { reduce, runCode }. No network, no storage, no eval of page code
 // (the JavaScript toy runs player code in the same locked worker the puzzles use).
-import { h } from './ui.js?v=20261207zf';
+import { h } from './ui.js?v=20261207zg';
 
 const pre = (cls = '') => h('pre', { class: `tpre ${cls}` });
 const b = (label, on, title) => h('button', { type: 'button', class: 'abtn small', title: title || null, onclick: on }, h('span', { class: 'bb', text: '[' }), h('span', { class: 'bl', text: label }), h('span', { class: 'bb', text: ']' }));
@@ -395,4 +395,46 @@ function js(root, { runCode }) {
   return () => {};
 }
 
-export const TRY = { loom, engine, noteg, morse, logic, census, turing, eniac, bits, compiler, fortran, lisp, spacewar, ascii, sketch, basic, arpanet, life, pong, maze, plasma, ansi, web, js };
+
+/* c. 2500 BC · a soroban-style abacus: one bead worth 5 above the bar, four worth 1 below */
+function abacus(root) {
+  const v = [0, 0, 4, 2];
+  const out = pre(), ctr = row(), val = pre();
+  const col = (d) => {
+    const up = d >= 5, lo = d % 5;
+    return [up ? ' ' : '●', up ? '●' : ' ', '═', ...[0, 1, 2, 3, 4].map((i) => (i < lo ? '●' : i === lo ? ' ' : '●'))];
+  };
+  const show = () => {
+    const cols = v.map(col);
+    say(out, cols[0].map((_, r) => cols.map((c) => (c[r] === '═' ? '═══' : `│${c[r]}│`)).join(' ')).join('\n'));
+    say(val, `= ${v.join('')}  (${v.map((d, i) => `${d}×${10 ** (3 - i)}`).join(' + ')})`);
+  };
+  v.forEach((_, i) => ctr.append(h('span', {}, b('+', () => { v[i] = (v[i] + 1) % 10; show(); }, `add 1 to the ${['thousands', 'hundreds', 'tens', 'units'][i]}`), b('−', () => { v[i] = (v[i] + 9) % 10; show(); }, 'take 1 away'))));
+  show();
+  root.append(note('Each rod is one digit. The top bead is worth 5, each bottom bead 1; beads pushed to the bar count. Add and take away, and watch the beads move.'), out, ctr, val);
+  return () => {};
+}
+
+/* 1642 · the Pascaline: wheels that carry the ten by themselves */
+function pascal(root, { reduce }) {
+  const d = [0, 0, 9, 7];
+  const out = pre(), msg = pre();
+  let timer = 0, busy = false;
+  const show = (carry = -1) => say(out, `┌${'───'.repeat(4)}┐\n│${d.map((x) => ` ${x} `).join('')}│\n│${d.map((_, i) => (i === carry ? ' ↑ ' : ' ◎ ')).join('')}│\n└${'───'.repeat(4)}┘`);
+  const step = (left, done) => {
+    if (left <= 0) { busy = false; done(); return; }
+    let i = 3; d[i]++;
+    let carry = -1;
+    while (i > 0 && d[i] > 9) { d[i] = 0; i--; d[i]++; carry = i; }
+    if (d[0] > 9) d[0] = 0;
+    show(carry);
+    if (carry >= 0) say(msg, `carry! a wheel passed 9 and pushed the wheel to its left`);
+    if (reduce) step(left - 1, done); else timer = setTimeout(() => step(left - 1, done), carry >= 0 ? 260 : 90);
+  };
+  const add = (n) => { if (busy) return; busy = true; say(msg, `adding ${n}, one tooth at a time`); step(n, () => say(msg, `total ${Number(d.join(''))}`)); };
+  show(); say(msg, 'press a button: each wheel turns one tooth per step');
+  root.append(note('Pascal\'s wheels add by turning. When one passes 9 it falls back to 0 and nudges the next wheel on: the carry, done by the machine.'), out, row(b('+1', () => add(1)), b('+3', () => add(3)), b('+25', () => add(25)), b('reset', () => { if (!busy) { d.fill(0); show(); say(msg, 'all wheels at 0'); } })), msg);
+  return () => clearTimeout(timer);
+}
+
+export const TRY = { abacus, pascal, loom, engine, noteg, morse, logic, census, turing, eniac, bits, compiler, fortran, lisp, spacewar, ascii, sketch, basic, arpanet, life, pong, maze, plasma, ansi, web, js };

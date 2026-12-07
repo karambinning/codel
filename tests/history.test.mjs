@@ -51,3 +51,26 @@ test('history: every era has a deeper layer, and every toy it names exists', asy
   const interactive = ERAS.filter((e) => e.try).length + HITS.length;
   assert.ok(interactive >= 30, `${interactive} interactive stops`);
 });
+
+test('history: every stop goes deep, says what came next and cites 2–5 sources', async () => {
+  const { DEEP } = await import('../public/js/history-deep.js');
+  const keys = [...ERAS.map((e) => e.id), ...HITS.map((x) => `hit:${x.id}`)];
+  assert.ok(ERAS.length >= 45, `${ERAS.length} eras`);
+  for (const k of keys) {
+    const d = DEEP[k];
+    assert.ok(d, `${k} has a deep entry`);
+    assert.ok(d.src.length >= 2 && d.src.length <= 5, `${k}: ${d.src.length} sources`);
+    for (const [label, url] of d.src) {
+      assert.ok(label.length > 4, `${k}: source label`);
+      assert.ok(/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}\//i.test(url) && !/\s/.test(url), `${k}: ${url} is a plain web link`);
+    }
+    if (!k.startsWith('hit:')) {
+      assert.ok(d.story.length >= 3 && d.story.every((p) => p.length > 150), `${k}: several real paragraphs`);
+      assert.ok(d.led && d.led.length > 30, `${k}: says what came next`);
+    }
+  }
+  for (const k of Object.keys(DEEP)) assert.ok(keys.includes(k), `${k} belongs to a stop`);
+  // the whole arc is covered
+  for (const id of ['abacus', 'pascal', 'leibniz', 'loom', 'engine', 'noteg', 'logic', 'census', 'turing', 'zuse', 'colossus', 'eniac', 'stored', 'assembly', 'compiler', 'cobol', 'fortran', 'lisp', 'algol', 'ascii', 'timeshare', 'basic', 'unix', 'alto', 'home', 'maze', 'demo', 'ansi', 'mac', 'web', 'js', 'linux', 'python', 'open', 'mobile', 'cloud', 'ml', 'ai', 'typeart'])
+    assert.ok(ERAS.some((e) => e.id === id), `the timeline has ${id}`);
+});

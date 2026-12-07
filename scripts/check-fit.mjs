@@ -51,7 +51,7 @@ const MEASURE = `(() => {
   if (bar && bar.scrollWidth > bar.clientWidth + 1) out.push('top bar +' + (bar.scrollWidth - bar.clientWidth) + 'px wide');
   if (nav && nav.offsetParent) for (const a of nav.children) { const r = a.getBoundingClientRect(); if (a.offsetParent && (r.right > vw + 1 || r.left < -1)) { out.push('nav tab off screen: ' + a.textContent.trim()); break; } }
   // windows and buttons that run off the right edge (main clips them, so they'd be cut off rather than scroll)
-  for (const el of document.querySelectorAll('main .win, main .abtn, main .tabstrip')) {
+  for (const el of document.querySelectorAll('main .win, main .abtn, main .tabstrip, main .hvnode, main .hvcard')) {
     const r = el.getBoundingClientRect();
     if (el.offsetParent && r.width && r.right > vw + S && !el.closest('.pgoff,.zenpanel.gone')) { out.push((el.className || '').toString().split(' ').slice(0, 2).join('.') + ' cut off ' + Math.round(r.right - vw) + 'px at the right'); break; }
   }
